@@ -58,10 +58,12 @@ class RTT_ChatIntegration
 		RTT_AdminMultiLangReadyImpl readyCallback = new RTT_AdminMultiLangReadyImpl(this, envelope.Channel);
 		m_Module.HandleIncomingChat(envelope, nowMs, deliveries, readyCallback);
 
+		// 必须用当前信封的 MessageId，不能用 delivery.Result.MessageId：命中缓存时 Result 来自首次请求，
+		// MessageId 仍是旧消息（如 rtt_1_4），会导致后续频道投递在客户端被去重误判为重复而丢弃。
 		for (int i = 0; i < deliveries.Count(); i++)
 		{
 			RTT_ClientDelivery delivery = deliveries[i];
-			PresentToClient(delivery.RecipientPlayerId, envelope.SenderId, envelope.SenderName, delivery.Result.MessageId, delivery.Result, envelope.Channel);
+			PresentToClient(delivery.RecipientPlayerId, envelope.SenderId, envelope.SenderName, envelope.MessageId, delivery.Result, envelope.Channel);
 		}
 	}
 
