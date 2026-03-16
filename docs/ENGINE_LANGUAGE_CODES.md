@@ -14,7 +14,6 @@ RTT 通过 **WidgetManager.GetLanguage(out string languageCode)** 获取客户�
 | 代码 | 语言 |
 |------|------|
 | en_us | 英语（美国），源语言/参考 |
-| en_us_edited | 英语（美国，校对/翻译中） |
 | fr_fr | 法语（法国） |
 | it_it | 意大利语（意大利） |
 | de_de | 德语（德国） |
@@ -26,6 +25,6 @@ RTT 通过 **WidgetManager.GetLanguage(out string languageCode)** 获取客户�
 | ko_kr | 韩语（韩国） |
 | pt_br | 葡萄牙语（巴西） |
 | zh_cn | 简体中文（中国） |
-| uk_ua | 乌克兰语（1.2 起支持，表中可能未列出） |
+| uk_ua | 乌克兰语|
 
 **说明**：实际返回值以运行时 `WidgetManager.GetLanguage()` 为准；若引擎版本或配置不同，可能返回上表子集或略有差异（例如部分环境返回短代码 `en`、`zh` 等）。RTT 不做白名单校验，原样将返回值作为目标语/源语传给 LLM。
