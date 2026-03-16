@@ -30,6 +30,14 @@ class RTT_TranslationOrchestrator
 		m_Preferences.RemoveByPlayerId(playerId);
 	}
 
+	string GetPreferredLanguage(string playerId)
+	{
+		RTT_PlayerLanguagePreference pref = m_Preferences.GetByPlayerId(playerId);
+		if (!pref)
+			return "";
+		return pref.PreferredLanguage;
+	}
+
 	void ProcessIncomingChat(RTT_ChatEnvelope envelope, int nowMs, out array<ref RTT_ClientDelivery> deliveries, bool isSenderAdmin = false, RTT_AdminMultiLangReady onAdminMultiLangReady = null, RTT_AdminMultiLangReady onDeliveryReady = null)
 	{
 		deliveries = new array<ref RTT_ClientDelivery>();
@@ -45,22 +53,103 @@ class RTT_TranslationOrchestrator
 		array<ref RTT_PlayerLanguagePreference> recipients;
 		m_AudienceResolver.ResolveRecipients(envelope, m_Preferences, recipients);
 
-		array<string> preparedLanguages = new array<string>();
-		array<ref RTT_TranslationResult> preparedResults = new array<ref RTT_TranslationResult>();
+		array<string> distinctLangs = new array<string>();
+		GetDistinctTargetLanguagesFromRecipients(recipients, envelope.SenderId, distinctLangs);
+		string langSummary = "";
+		for (int li = 0; li < distinctLangs.Count(); li++)
+		{
+			if (li > 0)
+				langSummary = langSummary + ",";
+			langSummary = langSummary + distinctLangs[li];
+		}
+		int totalRecipients = 0;
+		for (int ri = 0; ri < recipients.Count(); ri++)
+		{
+			if (recipients[ri].OwnerPlayerId != envelope.SenderId)
+				totalRecipients = totalRecipients + 1;
+		}
+		Print(string.Format("[RTT] uid=%1 language_stats recipients=%2 languages=%3 (%4)", envelope.MessageId, totalRecipients.ToString(), distinctLangs.Count().ToString(), langSummary));
 
 		for (int i = 0; i < recipients.Count(); i++)
 		{
 			RTT_PlayerLanguagePreference pref = recipients[i];
-			if (pref.OwnerPlayerId == envelope.SenderId && isSenderAdmin && onAdminMultiLangReady)
+			if (pref.OwnerPlayerId != envelope.SenderId)
+				continue;
+			if (isSenderAdmin && onAdminMultiLangReady)
 			{
 				RTT_AdminMultiLangAggregator aggregator = new RTT_AdminMultiLangAggregator(m_Config, m_Provider, onAdminMultiLangReady);
 				aggregator.Start(envelope, nowMs);
+			}
+			else
+			{
+				RTT_ClientDelivery delivery = new RTT_ClientDelivery();
+				delivery.RecipientPlayerId = pref.OwnerPlayerId;
+				delivery.Result = BuildOriginalOnly(envelope, pref.PreferredLanguage, nowMs);
+				deliveries.Insert(delivery);
+			}
+			break;
+		}
+
+		string sourceLanguage = m_Config.DefaultSourceLanguage;
+		for (int li = 0; li < distinctLangs.Count(); li++)
+		{
+			string targetLanguage = distinctLangs[li];
+			array<string> recipientIds = new array<string>();
+			GetRecipientIdsForLanguage(recipients, envelope.SenderId, targetLanguage, recipientIds);
+			if (recipientIds.Count() == 0)
+				continue;
+
+			string cacheKey = BuildCacheKey(envelope.OriginalText, sourceLanguage, targetLanguage);
+			RTT_TranslationResult cached;
+			if (m_Cache.TryGet(cacheKey, nowMs, cached))
+			{
+				for (int ri = 0; ri < recipientIds.Count(); ri++)
+				{
+					RTT_ClientDelivery delivery = new RTT_ClientDelivery();
+					delivery.RecipientPlayerId = recipientIds[ri];
+					delivery.Result = cached;
+					deliveries.Insert(delivery);
+				}
 				continue;
 			}
 
-			RTT_ClientDelivery delivery = BuildDeliveryForPlayer(envelope, pref, nowMs, preparedLanguages, preparedResults, onDeliveryReady);
-			if (delivery)
-				deliveries.Insert(delivery);
+			if (!m_RateLimiter.Allow(envelope.SenderId, nowMs))
+			{
+				RTT_TranslationResult limited = BuildFailure(envelope, sourceLanguage, targetLanguage, nowMs, "RATE_LIMITED", "Too many messages from sender");
+				for (int ri = 0; ri < recipientIds.Count(); ri++)
+				{
+					RTT_ClientDelivery delivery = new RTT_ClientDelivery();
+					delivery.RecipientPlayerId = recipientIds[ri];
+					delivery.Result = limited;
+					deliveries.Insert(delivery);
+				}
+				continue;
+			}
+
+			BuildPendingTranslationWithDeliveryMulti(envelope, sourceLanguage, targetLanguage, nowMs, cacheKey, recipientIds, envelope.SenderId, envelope.SenderName, envelope.MessageId, onDeliveryReady);
+		}
+	}
+
+	protected void GetDistinctTargetLanguagesFromRecipients(array<ref RTT_PlayerLanguagePreference> recipients, string senderId, out array<string> distinctLangs)
+	{
+		for (int i = 0; i < recipients.Count(); i++)
+		{
+			if (recipients[i].OwnerPlayerId == senderId)
+				continue;
+			string lang = recipients[i].PreferredLanguage;
+			if (distinctLangs.Find(lang) < 0)
+				distinctLangs.Insert(lang);
+		}
+	}
+
+	protected void GetRecipientIdsForLanguage(array<ref RTT_PlayerLanguagePreference> recipients, string senderId, string language, out array<string> recipientIds)
+	{
+		for (int i = 0; i < recipients.Count(); i++)
+		{
+			if (recipients[i].OwnerPlayerId == senderId)
+				continue;
+			if (recipients[i].PreferredLanguage == language)
+				recipientIds.Insert(recipients[i].OwnerPlayerId);
 		}
 	}
 
@@ -130,6 +219,29 @@ class RTT_TranslationOrchestrator
 		result.CompletedAtMs = nowMs;
 
 		RTT_InlineTranslateCallback callback = new RTT_InlineTranslateCallback(result, m_Cache, cacheKey, m_Config.CacheTtlMs, nowMs, m_Config.EnablePersistentTranslationCache, onDeliveryReady, recipientId, senderId, senderName, messageId);
+		m_Provider.Translate(request, callback);
+	}
+
+	protected void BuildPendingTranslationWithDeliveryMulti(RTT_ChatEnvelope envelope, string sourceLanguage, string targetLanguage, int nowMs, string cacheKey, array<string> recipientIds, string senderId, string senderName, string messageId, RTT_AdminMultiLangReady onDeliveryReady)
+	{
+		Print(string.Format("[RTT] uid=%1 state=pending_async tgt=%2 recipients=%3", messageId, targetLanguage, recipientIds.Count().ToString()));
+
+		string sourceToSend = TruncateForApi(envelope.OriginalText);
+		RTT_TranslationRequest request = new RTT_TranslationRequest();
+		request.MessageId = envelope.MessageId;
+		request.SourceText = sourceToSend;
+		request.SourceLanguage = sourceLanguage;
+		request.TargetLanguage = targetLanguage;
+		request.ContextTag = "chat";
+
+		RTT_TranslationResult result = new RTT_TranslationResult();
+		result.MessageId = envelope.MessageId;
+		result.OriginalText = envelope.OriginalText;
+		result.SourceLanguage = sourceLanguage;
+		result.TargetLanguage = targetLanguage;
+		result.CompletedAtMs = nowMs;
+
+		RTT_InlineTranslateCallbackMultiRecipient callback = new RTT_InlineTranslateCallbackMultiRecipient(result, m_Cache, cacheKey, m_Config.CacheTtlMs, nowMs, m_Config.EnablePersistentTranslationCache, onDeliveryReady, recipientIds, senderId, senderName, messageId);
 		m_Provider.Translate(request, callback);
 	}
 
@@ -406,6 +518,83 @@ class RTT_AdminMultiLangAggregator
 
 		if (m_Ready)
 			m_Ready.OnReady(m_RecipientId, m_SenderId, m_SenderName, m_MessageId, m_Result);
+	}
+}
+
+class RTT_InlineTranslateCallbackMultiRecipient : RTT_TranslationCallback
+{
+	protected ref RTT_TranslationResult m_Target;
+	protected ref RTT_TranslationCache m_Cache;
+	protected string m_CacheKey;
+	protected int m_TtlMs;
+	protected int m_NowMs;
+	protected bool m_EnablePersistentCache;
+	protected ref RTT_AdminMultiLangReady m_OnDeliveryReady;
+	protected ref array<string> m_RecipientIds;
+	protected string m_SenderId;
+	protected string m_SenderName;
+	protected string m_MessageId;
+
+	void RTT_InlineTranslateCallbackMultiRecipient(RTT_TranslationResult target, RTT_TranslationCache cache, string cacheKey, int ttlMs, int nowMs, bool enablePersistentCache, RTT_AdminMultiLangReady onDeliveryReady, array<string> recipientIds, string senderId, string senderName, string messageId)
+	{
+		m_Target = target;
+		m_Cache = cache;
+		m_CacheKey = cacheKey;
+		m_TtlMs = ttlMs;
+		m_NowMs = nowMs;
+		m_EnablePersistentCache = enablePersistentCache;
+		m_OnDeliveryReady = onDeliveryReady;
+		m_RecipientIds = recipientIds;
+		m_SenderId = senderId;
+		m_SenderName = senderName;
+		m_MessageId = messageId;
+	}
+
+	override void OnSuccess(RTT_TranslationResult result)
+	{
+		m_Target.TranslatedText = result.TranslatedText;
+		m_Target.State = result.State;
+		m_Target.ErrorCode = result.ErrorCode;
+		m_Target.ErrorMessage = result.ErrorMessage;
+		m_Target.CompletedAtMs = result.CompletedAtMs;
+
+		if (result.State == RTT_TRANSLATION_STATE_TRANSLATED)
+		{
+			m_Cache.Put(m_CacheKey, m_Target, m_TtlMs, m_NowMs);
+			if (m_EnablePersistentCache)
+				m_Cache.SaveToProfile();
+		}
+
+		if (m_OnDeliveryReady && m_RecipientIds && m_MessageId != "")
+		{
+			string logText = m_Target.TranslatedText;
+			if (logText.Length() > 80)
+				logText = logText.Substring(0, 80) + "...";
+			for (int i = 0; i < m_RecipientIds.Count(); i++)
+			{
+				string recipientId = m_RecipientIds[i];
+				Print(string.Format("[RTT] uid=%1 state=delivery_ready recipient=%2 译文=\"%3\"", m_MessageId, recipientId, logText));
+				m_OnDeliveryReady.OnReady(recipientId, m_SenderId, m_SenderName, m_MessageId, m_Target);
+			}
+		}
+	}
+
+	override void OnFailure(string errorCode, string message)
+	{
+		m_Target.TranslatedText = m_Target.OriginalText;
+		m_Target.State = RTT_TRANSLATION_STATE_FAILED;
+		m_Target.ErrorCode = errorCode;
+		m_Target.ErrorMessage = message;
+
+		if (m_OnDeliveryReady && m_RecipientIds && m_MessageId != "")
+		{
+			for (int i = 0; i < m_RecipientIds.Count(); i++)
+			{
+				string recipientId = m_RecipientIds[i];
+				Print(string.Format("[RTT] uid=%1 state=delivery_failed recipient=%2 code=%3", m_MessageId, recipientId, errorCode));
+				m_OnDeliveryReady.OnReady(recipientId, m_SenderId, m_SenderName, m_MessageId, m_Target);
+			}
+		}
 	}
 }
 

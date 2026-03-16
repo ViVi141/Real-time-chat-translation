@@ -20,7 +20,7 @@ class RTT_Config
 	int CircuitBreakerOpenRequestCount = 20;
 	int MaxSourceLength = 500;
 	bool EnableTranslation = true;
-	int HeartbeatIntervalMs = 0;
+	int HeartbeatIntervalMs = 10000;
 	bool EnableChannelGlobal = true;
 	bool EnableChannelTeam = true;
 	bool EnableChannelDirect = true;

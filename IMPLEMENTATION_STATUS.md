@@ -76,8 +76,15 @@ End-to-end is wired. Optional: add async translation queue (non-blocking POST) i
 ## Server fanout behavior
 
 - Incoming message is first mapped to channel audience.
+- **语种统计**：在翻译前对“会收到该消息”的玩家做语种统计，得到去重后的目标语种列表；只对这些语种各发起一次翻译，再按语种分发给对应收件人（避免按人重复请求）。日志示例：`[RTT] uid=… language_stats recipients=5 languages=2 (en,zh)`。
 - Delivery is then grouped by target language to avoid duplicate translation calls.
 - For direct/private channel, audience includes sender and explicit receiver.
+
+## Supported languages（是否支持游戏所支持的所有语言）
+
+- **支持**。RTT 不维护语言白名单，凡游戏通过 `WidgetManager.GetLanguage` 返回的语种代码都会原样用于翻译（作为目标语或源语传给 LLM）。
+- 客户端在进房或发消息时上报当前 UI 语言，服务端按该代码请求翻译；只要所用 LLM（OpenAI / DeepSeek / 本地模型等）支持对应语种即可。
+- **引擎语言标识符**：详见 [docs/ENGINE_LANGUAGE_CODES.md](docs/ENGINE_LANGUAGE_CODES.md)。引擎本地化目标表使用 `语言_国家/地区` 形式（如 en_us、zh_cn、fr_fr、ru_ru、uk_ua 等）；`WidgetManager.GetLanguage(out string)` 填入的即为该标识符，RTT 以引擎返回为准。
 
 ## Player lifecycle sync
 

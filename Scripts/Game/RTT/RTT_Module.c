@@ -3,7 +3,12 @@ class RTT_HeartbeatCallbackResetCircuit : RTT_HeartbeatCallback
 	override void OnHeartbeatDone(bool success)
 	{
 		if (success)
+		{
 			RTT_OpenAIProvider_Stub.ResetCircuitBreaker();
+			Print("[RTT] heartbeat ok");
+		}
+		else
+			Print("[RTT] heartbeat fail");
 	}
 }
 
@@ -63,6 +68,13 @@ class RTT_Module
 		string uid = GetUidByPlayerId(playerId);
 		if (uid != "")
 			UpsertUidLanguage(uid, language);
+	}
+
+	string GetPlayerLanguage(string playerId)
+	{
+		if (!m_Orchestrator)
+			return "";
+		return m_Orchestrator.GetPreferredLanguage(playerId);
 	}
 
 	void OnPlayerConnected(int playerId)
@@ -488,6 +500,7 @@ class RTT_Module
 		if (!m_Config || !m_Transport || !m_HeartbeatCallback || m_Config.HeartbeatIntervalMs <= 0)
 			return;
 
+		Print(string.Format("[RTT] heartbeat check (interval=%1ms)", m_Config.HeartbeatIntervalMs.ToString()));
 		m_Transport.RunHeartbeat(m_Config, m_HeartbeatCallback);
 	}
 

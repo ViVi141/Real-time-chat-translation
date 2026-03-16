@@ -35,8 +35,13 @@ class RTT_ChatIntegration
 	{
 		string channelName = ChannelIdToName(channel);
 		string ts = SCR_DateTimeHelper.GetDateTimeLocal();
-		Print(string.Format("[RTT] uid=%1 state=received [%2] playerId=%3 name=%4 text=\"%5\" channel=%6 target=%7",
-			messageId, ts, senderId, senderName, text, channelName, targetPlayerId));
+		string senderLang = "";
+		if (m_Module)
+			senderLang = m_Module.GetPlayerLanguage(senderId);
+		if (senderLang == "")
+			senderLang = "-";
+		Print(string.Format("[RTT] uid=%1 state=received [%2] playerId=%3 name=%4 senderLang=%5 text=\"%6\" channel=%7 target=%8",
+			messageId, ts, senderId, senderName, senderLang, text, channelName, targetPlayerId));
 
 		RTT_ChatEnvelope envelope = new RTT_ChatEnvelope();
 		envelope.MessageId = messageId;
