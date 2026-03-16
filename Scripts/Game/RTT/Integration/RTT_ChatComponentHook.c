@@ -20,7 +20,23 @@ modded class SCR_ChatComponent
 	}
 
 	//! SendMessage/SendPrivateMessage are proto external in base and cannot be overridden (multiple declaration error).
-	//! DS path: rely on client receiving own message in OnNewMessage then sending RTT_RequestTranslationFromClient RPC.
+
+	//! DS path: RPC on this component (player entity) so server receives it; GameMode RPC may not replicate from client on DS.
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	void RTT_RequestTranslationFromClient(string messageId, string senderId, string senderName, string text, int channelId, string targetPlayerId)
+	{
+		if (!Replication.IsServer())
+			return;
+
+		SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
+		if (gameMode)
+			gameMode.RTT_ProcessChatFromClient(messageId, senderId, senderName, text, channelId, targetPlayerId);
+	}
+
+	void SendRTT_RequestTranslationFromClient(string messageId, string senderId, string senderName, string text, int channelId, string targetPlayerId)
+	{
+		Rpc(RTT_RequestTranslationFromClient, messageId, senderId, senderName, text, channelId, targetPlayerId);
+	}
 
 	protected string GetRttCommandFromMessage(string msg)
 	{
@@ -45,7 +61,7 @@ modded class SCR_ChatComponent
 		{
 			SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
 			if (gameMode)
-				gameMode.RTT_RequestRuntimeCommand(GetLocalPlayerId().ToString(), rttCmd);
+				gameMode.SendRTT_RequestRuntimeCommand(GetLocalPlayerId().ToString(), rttCmd);
 			return;
 		}
 
@@ -81,13 +97,8 @@ modded class SCR_ChatComponent
 			if (senderId == localId)
 			{
 				SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
-				if (gameMode)
-				{
-					Print(string.Format("[RTT] Client sending chat to server (DS path): uid=%1 channel=%2", messageId, channelId.ToString()));
-					gameMode.RTT_RequestTranslationFromClient(messageId, senderIdStr, senderName, msg, channelId, targetPlayerId);
-				}
-				else
-					Print("[RTT] Client skipped RPC: GameMode null (DS path).");
+				Print(string.Format("[RTT] Client sending chat to server (DS path): uid=%1 channel=%2", messageId, channelId.ToString()));
+				SendRTT_RequestTranslationFromClient(messageId, senderIdStr, senderName, msg, channelId, targetPlayerId);
 			}
 			return;
 		}
@@ -114,7 +125,7 @@ modded class SCR_ChatComponent
 
 		if (!module.IsPlayerAdmin(senderIdStr))
 		{
-			SendRuntimeFeedbackToPlayer(senderIdStr, "[RTT] Permission denied. Admin required.");
+			SendRuntimeFeedbackToPlayer(senderIdStr, "(RTT) Permission denied. Admin required.");
 			return true;
 		}
 
@@ -224,7 +235,7 @@ modded class SCR_ChatComponent
 			return;
 
 		string lang = GetClientLanguageCode();
-		gameMode.RTT_ReportClientLanguage(localPlayerId.ToString(), lang);
+		gameMode.SendRTT_ReportClientLanguage(localPlayerId.ToString(), lang);
 		s_ClientLanguageReported = true;
 	}
 

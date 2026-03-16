@@ -149,7 +149,7 @@ class RTT_Module
 
 		if (argv.Count() == 1)
 		{
-			response = "[RTT] Commands: #rtt status | #rtt stats | #rtt translation <on|off> | #rtt channel <global|group|faction|vehicle|local|direct> <on|off> | #rtt cache <clear|clearall|reload> | #rtt reload | #rtt lang <code>";
+			response = "(RTT) Commands: #rtt status | #rtt stats | #rtt translation <on|off> | #rtt channel <global|group|faction|vehicle|local|direct> <on|off> | #rtt cache <clear|clearall|reload> | #rtt reload | #rtt lang <code>";
 			return true;
 		}
 
@@ -165,7 +165,7 @@ class RTT_Module
 					transState = "on";
 				else
 					transState = "off";
-				response = "[RTT] translation=" + transState + " (use #rtt translation on|off)";
+				response = "(RTT) translation=" + transState + " (use #rtt translation on|off)";
 				return true;
 			}
 			string onOff = argv[RTT_ETranslationArgs.RTTA_ONOFF];
@@ -173,16 +173,16 @@ class RTT_Module
 			if (onOff == "on")
 			{
 				m_Config.EnableTranslation = true;
-				response = "[RTT] Translation enabled.";
+				response = "(RTT) Translation enabled.";
 				return true;
 			}
 			if (onOff == "off")
 			{
 				m_Config.EnableTranslation = false;
-				response = "[RTT] Translation disabled (no API calls).";
+				response = "(RTT) Translation disabled (no API calls).";
 				return true;
 			}
-			response = "[RTT] Use #rtt translation on | off";
+			response = "(RTT) Use #rtt translation on | off";
 			return true;
 		}
 
@@ -193,7 +193,7 @@ class RTT_Module
 				transState = "on";
 			else
 				transState = "off";
-			response = "[RTT] translation=" + transState + ", model=" + m_Config.OpenAIModel + ", cache=" + m_Orchestrator.GetCacheEntryCount().ToString() + ", channels=" + m_Orchestrator.GetChannelPolicySummary();
+			response = "(RTT) translation=" + transState + ", model=" + m_Config.OpenAIModel + ", cache=" + m_Orchestrator.GetCacheEntryCount().ToString() + ", channels=" + m_Orchestrator.GetChannelPolicySummary();
 			return true;
 		}
 
@@ -203,7 +203,7 @@ class RTT_Module
 			int delivered = SCR_BaseGameMode.RTT_GetRpcDelivered();
 			int dropped = SCR_BaseGameMode.RTT_GetRpcDropped();
 			string reasons = SCR_BaseGameMode.RTT_GetDropReasonSummary();
-			response = "[RTT] RPC sent=" + sent.ToString() + " delivered=" + delivered.ToString() + " dropped=" + dropped.ToString();
+			response = "(RTT) RPC sent=" + sent.ToString() + " delivered=" + delivered.ToString() + " dropped=" + dropped.ToString();
 			if (reasons != "")
 				response = response + " | drop_reasons: " + reasons;
 
@@ -214,7 +214,7 @@ class RTT_Module
 		{
 			m_Config.LoadFromProfile();
 			m_LastConfigHash = m_Config.GetProfileHash();
-			response = "[RTT] Config reloaded from profile.";
+			response = "(RTT) Config reloaded from profile.";
 			return true;
 		}
 
@@ -222,13 +222,13 @@ class RTT_Module
 		{
 			if (argv.Count() < RTT_ELangArgs.RTLA_END)
 			{
-				response = "[RTT] Usage: #rtt lang <language-code>";
+				response = "(RTT) Usage: #rtt lang <language-code>";
 				return true;
 			}
 
 			string language = argv[RTT_ELangArgs.RTLA_CODE];
 			UpsertPlayerLanguage(issuerPlayerId, language, true, false);
-			response = "[RTT] Your language is now: " + language;
+			response = "(RTT) Your language is now: " + language;
 			return true;
 		}
 
@@ -236,7 +236,7 @@ class RTT_Module
 		{
 			if (argv.Count() < RTT_EChannelArgs.RTCHA_END)
 			{
-				response = "[RTT] Usage: #rtt channel <global|group|faction|vehicle|local|direct> <on|off>";
+				response = "(RTT) Usage: #rtt channel <global|group|faction|vehicle|local|direct> <on|off>";
 				return true;
 			}
 
@@ -250,13 +250,13 @@ class RTT_Module
 
 			if (channelName != "global" && channelName != "group" && channelName != "faction" && channelName != "vehicle" && channelName != "local" && channelName != "direct")
 			{
-				response = "[RTT] Invalid channel. Use global/group/faction/vehicle/local/direct.";
+				response = "(RTT) Invalid channel. Use global/group/faction/vehicle/local/direct.";
 				return true;
 			}
 
 			if (switchToken != "on" && switchToken != "off")
 			{
-				response = "[RTT] Invalid switch. Use on/off.";
+				response = "(RTT) Invalid switch. Use on/off.";
 				return true;
 			}
 
@@ -264,7 +264,7 @@ class RTT_Module
 			m_Orchestrator.SetChannelEnabled(channelName, enabled);
 			m_Config.SaveToProfile();
 			m_LastConfigHash = m_Config.GetProfileHash();
-			response = "[RTT] Channel " + channelName + " set to " + switchToken + ". Current: " + m_Orchestrator.GetChannelPolicySummary();
+			response = "(RTT) Channel " + channelName + " set to " + switchToken + ". Current: " + m_Orchestrator.GetChannelPolicySummary();
 			return true;
 		}
 
@@ -272,7 +272,7 @@ class RTT_Module
 		{
 			if (argv.Count() < RTT_ECacheArgs.RTCEA_END)
 			{
-				response = "[RTT] Usage: #rtt cache <clear|clearall|reload>";
+				response = "(RTT) Usage: #rtt cache <clear|clearall|reload>";
 				return true;
 			}
 
@@ -282,29 +282,29 @@ class RTT_Module
 			if (cacheAction == "clear")
 			{
 				m_Orchestrator.ClearTranslationCache(false);
-				response = "[RTT] In-memory translation cache cleared.";
+				response = "(RTT) In-memory translation cache cleared.";
 				return true;
 			}
 
 			if (cacheAction == "clearall")
 			{
 				m_Orchestrator.ClearTranslationCache(true);
-				response = "[RTT] Translation cache cleared (memory + persisted file).";
+				response = "(RTT) Translation cache cleared (memory + persisted file).";
 				return true;
 			}
 
 			if (cacheAction == "reload")
 			{
 				m_Orchestrator.ReloadPersistentCache();
-				response = "[RTT] Persistent cache reloaded. entries=" + m_Orchestrator.GetCacheEntryCount().ToString();
+				response = "(RTT) Persistent cache reloaded. entries=" + m_Orchestrator.GetCacheEntryCount().ToString();
 				return true;
 			}
 
-			response = "[RTT] Unknown cache action. Use clear/clearall/reload.";
+			response = "(RTT) Unknown cache action. Use clear/clearall/reload.";
 			return true;
 		}
 
-		response = "[RTT] Unknown command. Try #rtt";
+		response = "(RTT) Unknown command. Try #rtt";
 		return true;
 	}
 

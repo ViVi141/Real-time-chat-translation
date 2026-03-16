@@ -7,6 +7,12 @@ modded class SCR_BaseGameMode
 	protected static ref array<int> s_RttDropReasonCounts;
 	protected static int s_RTT_ServerMessageCounter;
 
+	//! Public entry for client: sends RPC to server (Rpc is protected).
+	void SendRTT_ReportClientLanguage(string playerId, string languageCode)
+	{
+		Rpc(RTT_ReportClientLanguage, playerId, languageCode);
+	}
+
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	void RTT_ReportClientLanguage(string playerId, string languageCode)
 	{
@@ -24,8 +30,8 @@ modded class SCR_BaseGameMode
 		Print(string.Format("[RTT] Client language reported: playerId=%1 lang=%2", playerId, languageCode));
 	}
 
-	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	void RTT_RequestTranslationFromClient(string messageId, string senderId, string senderName, string text, int channelId, string targetPlayerId)
+	//! Called from SCR_ChatComponent RPC handler on server (DS path); not an RPC itself.
+	void RTT_ProcessChatFromClient(string messageId, string senderId, string senderName, string text, int channelId, string targetPlayerId)
 	{
 		if (!Replication.IsServer())
 			return;
@@ -43,6 +49,12 @@ modded class SCR_BaseGameMode
 		integration.OnChatMessageReceived(messageId, senderId, senderName, text, channelId, nowMs, targetPlayerId);
 	}
 
+	//! Public entry for client: sends RPC to server (Rpc is protected).
+	void SendRTT_RequestRuntimeCommand(string issuerPlayerId, string rawMessage)
+	{
+		Rpc(RTT_RequestRuntimeCommand, issuerPlayerId, rawMessage);
+	}
+
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
 	void RTT_RequestRuntimeCommand(string issuerPlayerId, string rawMessage)
 	{
@@ -55,7 +67,7 @@ modded class SCR_BaseGameMode
 
 		if (!module.IsPlayerAdmin(issuerPlayerId))
 		{
-			RTT_SendTranslatedChatRpc(issuerPlayerId, "0", "RTT", "rtt_cmd_denied", "[RTT] Permission denied. Admin required.", RTT_MESSAGE_CHANNEL_GLOBAL);
+			RTT_SendTranslatedChatRpc(issuerPlayerId, "0", "RTT", "rtt_cmd_denied", "(RTT) Permission denied. Admin required.", RTT_MESSAGE_CHANNEL_GLOBAL);
 			return;
 		}
 
