@@ -1,9 +1,20 @@
+class RTT_HeartbeatCallbackResetCircuit : RTT_HeartbeatCallback
+{
+	override void OnHeartbeatDone(bool success)
+	{
+		if (success)
+			RTT_OpenAIProvider_Stub.ResetCircuitBreaker();
+	}
+}
+
 class RTT_Module
 {
 	protected static ref RTT_Module s_Instance;
 
 	protected ref RTT_Config m_Config;
+	protected ref RTT_TranslationTransport m_Transport;
 	protected ref RTT_TranslationOrchestrator m_Orchestrator;
+	protected ref RTT_HeartbeatCallback m_HeartbeatCallback;
 	protected int m_LastConfigHash;
 	protected ref array<string> m_PlayerIds;
 	protected ref array<string> m_PlayerUids;
@@ -26,7 +37,9 @@ class RTT_Module
 		m_Config = new RTT_Config();
 		m_Config.LoadFromProfile();
 		m_LastConfigHash = m_Config.GetProfileHash();
-		m_Orchestrator = new RTT_TranslationOrchestrator(m_Config, new RTT_OpenAIProvider_Stub(m_Config));
+		m_Transport = new RTT_TranslationTransport();
+		m_Orchestrator = new RTT_TranslationOrchestrator(m_Config, new RTT_OpenAIProvider_Stub(m_Config, m_Transport));
+		m_HeartbeatCallback = new RTT_HeartbeatCallbackResetCircuit();
 		m_PlayerIds = new array<string>();
 		m_PlayerUids = new array<string>();
 		m_UidLanguageKeys = new array<string>();
@@ -34,11 +47,13 @@ class RTT_Module
 		m_AdminCachePlayerIds = new array<string>();
 		m_AdminCacheIsAdmin = new array<int>();
 		StartConfigWatcher();
+		StartHeartbeat();
 	}
 
 	void ~RTT_Module()
 	{
 		StopConfigWatcher();
+		StopHeartbeat();
 	}
 
 	void UpsertPlayerLanguage(string playerId, string language, bool enabled = true, bool showOriginal = false)
@@ -103,16 +118,51 @@ class RTT_Module
 
 		if (tokens.Count() == 1)
 		{
-			response = "[RTT] Commands: /rtt status | /rtt stats | /rtt channel <global|team|direct> <on|off> | /rtt cache <clear|clearall|reload> | /rtt reload | /rtt lang <code>";
+			response = "[RTT] Commands: /rtt status | /rtt stats | /rtt translation <on|off> | /rtt channel <global|team|direct> <on|off> | /rtt cache <clear|clearall|reload> | /rtt reload | /rtt lang <code>";
 			return true;
 		}
 
 		string action = tokens[1];
 		action.ToLower();
 
+		if (action == "translation")
+		{
+			if (tokens.Count() < 3)
+			{
+				string transState;
+				if (m_Config.EnableTranslation)
+					transState = "on";
+				else
+					transState = "off";
+				response = "[RTT] translation=" + transState + " (use /rtt translation on|off)";
+				return true;
+			}
+			string onOff = tokens[2];
+			onOff.ToLower();
+			if (onOff == "on")
+			{
+				m_Config.EnableTranslation = true;
+				response = "[RTT] Translation enabled.";
+				return true;
+			}
+			if (onOff == "off")
+			{
+				m_Config.EnableTranslation = false;
+				response = "[RTT] Translation disabled (no API calls).";
+				return true;
+			}
+			response = "[RTT] Use /rtt translation on | off";
+			return true;
+		}
+
 		if (action == "status")
 		{
-			response = "[RTT] model=" + m_Config.OpenAIModel + ", cache=" + m_Orchestrator.GetCacheEntryCount().ToString() + ", channels=" + m_Orchestrator.GetChannelPolicySummary();
+			string transState;
+			if (m_Config.EnableTranslation)
+				transState = "on";
+			else
+				transState = "off";
+			response = "[RTT] translation=" + transState + ", model=" + m_Config.OpenAIModel + ", cache=" + m_Orchestrator.GetCacheEntryCount().ToString() + ", channels=" + m_Orchestrator.GetChannelPolicySummary();
 			return true;
 		}
 
@@ -411,6 +461,36 @@ class RTT_Module
 		queue.Remove(CheckConfigHotReload);
 	}
 
+	protected void StartHeartbeat()
+	{
+		if (!m_Config || m_Config.HeartbeatIntervalMs <= 0)
+			return;
+
+		ScriptCallQueue queue = GetGame().GetCallqueue();
+		if (!queue)
+			return;
+
+		queue.Remove(RunHeartbeat);
+		queue.CallLater(RunHeartbeat, m_Config.HeartbeatIntervalMs, true);
+	}
+
+	protected void StopHeartbeat()
+	{
+		ScriptCallQueue queue = GetGame().GetCallqueue();
+		if (!queue)
+			return;
+
+		queue.Remove(RunHeartbeat);
+	}
+
+	protected void RunHeartbeat()
+	{
+		if (!m_Config || !m_Transport || !m_HeartbeatCallback || m_Config.HeartbeatIntervalMs <= 0)
+			return;
+
+		m_Transport.RunHeartbeat(m_Config, m_HeartbeatCallback);
+	}
+
 	protected void CheckConfigHotReload()
 	{
 		if (!m_Config.EnableAutoReload)
@@ -430,6 +510,8 @@ class RTT_Module
 		m_LastConfigHash = m_Config.GetProfileHash();
 		ClearAdminCache();
 		RTT_OpenAIProvider_Stub.ResetCircuitBreaker();
+		StopHeartbeat();
+		StartHeartbeat();
 
 		Print("[RTT] Config hot reloaded. Model: " + oldModel + " -> " + m_Config.OpenAIModel + ", BaseUrl: " + oldBaseUrl + " -> " + m_Config.OpenAIBaseUrl);
 	}

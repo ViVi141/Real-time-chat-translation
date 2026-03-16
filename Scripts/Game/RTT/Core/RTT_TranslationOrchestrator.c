@@ -36,6 +36,12 @@ class RTT_TranslationOrchestrator
 		if (!IsChannelEnabled(envelope.Channel))
 			return;
 
+		if (!m_Config.EnableTranslation)
+		{
+			DeliverOriginalOnlyToAll(envelope, nowMs, deliveries);
+			return;
+		}
+
 		array<ref RTT_PlayerLanguagePreference> recipients;
 		m_AudienceResolver.ResolveRecipients(envelope, m_Preferences, recipients);
 
@@ -178,6 +184,20 @@ class RTT_TranslationOrchestrator
 		RTT_InlineTranslateCallback callback = new RTT_InlineTranslateCallback(result, m_Cache, cacheKey, m_Config.CacheTtlMs, nowMs, m_Config.EnablePersistentTranslationCache);
 		m_Provider.Translate(request, callback);
 		return result;
+	}
+
+	protected void DeliverOriginalOnlyToAll(RTT_ChatEnvelope envelope, int nowMs, out array<ref RTT_ClientDelivery> deliveries)
+	{
+		array<ref RTT_PlayerLanguagePreference> recipients;
+		m_AudienceResolver.ResolveRecipients(envelope, m_Preferences, recipients);
+		for (int i = 0; i < recipients.Count(); i++)
+		{
+			RTT_PlayerLanguagePreference pref = recipients[i];
+			RTT_ClientDelivery delivery = new RTT_ClientDelivery();
+			delivery.RecipientPlayerId = pref.OwnerPlayerId;
+			delivery.Result = BuildOriginalOnly(envelope, pref.PreferredLanguage, nowMs);
+			deliveries.Insert(delivery);
+		}
 	}
 
 	protected RTT_TranslationResult BuildOriginalOnly(RTT_ChatEnvelope envelope, string language, int nowMs)

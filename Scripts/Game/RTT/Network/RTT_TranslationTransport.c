@@ -6,6 +6,13 @@ class RTT_TransportResponse
 	string ErrorMessage;
 }
 
+class RTT_HeartbeatCallback
+{
+	void OnHeartbeatDone(bool success)
+	{
+	}
+}
+
 class RTT_HttpSender
 {
 	void PostJsonAsync(string url, string apiKey, string payload, bool sendAuthHeader, RestCallback restCallback)
@@ -153,6 +160,28 @@ class RTT_TransportRestHolder
 	}
 }
 
+class RTT_HeartbeatRestHolder
+{
+	protected ref RTT_HeartbeatCallback m_Callback;
+
+	void RTT_HeartbeatRestHolder(RTT_HeartbeatCallback callback)
+	{
+		m_Callback = callback;
+	}
+
+	void OnRestSuccess(RestCallback cb)
+	{
+		if (m_Callback)
+			m_Callback.OnHeartbeatDone(true);
+	}
+
+	void OnRestError(RestCallback cb)
+	{
+		if (m_Callback)
+			m_Callback.OnHeartbeatDone(false);
+	}
+}
+
 class RTT_TranslationTransport
 {
 	protected ref RTT_HttpSender m_HttpSender;
@@ -221,5 +250,22 @@ class RTT_TranslationTransport
 		}
 
 		return endpoint + "/chat/completions";
+	}
+
+	void RunHeartbeat(RTT_Config config, RTT_HeartbeatCallback callback)
+	{
+		if (!config || !callback)
+			return;
+
+		string prompt = RTT_OpenAIProtocol.BuildPrompt("ok", "en", "en");
+		string payload = RTT_OpenAIProtocol.BuildChatCompletionsPayload(config.OpenAIModel, prompt);
+		string url = BuildEndpoint(config.OpenAIBaseUrl, config.UseProxyGateway, config.ProxyTranslatePath);
+
+		RTT_HeartbeatRestHolder holder = new RTT_HeartbeatRestHolder(callback);
+		RestCallback restCallback = new RestCallback();
+		restCallback.SetOnSuccess(holder.OnRestSuccess);
+		restCallback.SetOnError(holder.OnRestError);
+
+		m_HttpSender.PostJsonAsync(url, config.OpenAIApiKey, payload, config.SendAuthorizationHeader, restCallback);
 	}
 }

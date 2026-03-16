@@ -19,6 +19,8 @@ class RTT_Config
 	int CircuitBreakerFailureThreshold = 5;
 	int CircuitBreakerOpenRequestCount = 20;
 	int MaxSourceLength = 500;
+	bool EnableTranslation = true;
+	int HeartbeatIntervalMs = 0;
 	bool EnableChannelGlobal = true;
 	bool EnableChannelTeam = true;
 	bool EnableChannelDirect = true;
@@ -113,6 +115,8 @@ class RTT_Config
 		if (TryGetInt(lines, "CircuitBreakerFailureThreshold", intValue)) CircuitBreakerFailureThreshold = intValue;
 		if (TryGetInt(lines, "CircuitBreakerOpenRequestCount", intValue)) CircuitBreakerOpenRequestCount = intValue;
 		if (TryGetInt(lines, "MaxSourceLength", intValue)) MaxSourceLength = intValue;
+		if (TryGetBool(lines, "EnableTranslation", boolValue)) EnableTranslation = boolValue;
+		if (TryGetInt(lines, "HeartbeatIntervalMs", intValue)) HeartbeatIntervalMs = intValue;
 		if (TryGetBool(lines, "EnableChannelGlobal", boolValue)) EnableChannelGlobal = boolValue;
 		if (TryGetBool(lines, "EnableChannelTeam", boolValue)) EnableChannelTeam = boolValue;
 		if (TryGetBool(lines, "EnableChannelDirect", boolValue)) EnableChannelDirect = boolValue;
@@ -149,6 +153,8 @@ class RTT_Config
 		outLines.Insert("  \"CircuitBreakerFailureThreshold\": " + CircuitBreakerFailureThreshold.ToString() + ",");
 		outLines.Insert("  \"CircuitBreakerOpenRequestCount\": " + CircuitBreakerOpenRequestCount.ToString() + ",");
 		outLines.Insert("  \"MaxSourceLength\": " + MaxSourceLength.ToString() + ",");
+		outLines.Insert("  \"EnableTranslation\": " + BoolToJson(EnableTranslation) + ",");
+		outLines.Insert("  \"HeartbeatIntervalMs\": " + HeartbeatIntervalMs.ToString() + ",");
 		outLines.Insert("  \"EnableChannelGlobal\": " + BoolToJson(EnableChannelGlobal) + ",");
 		outLines.Insert("  \"EnableChannelTeam\": " + BoolToJson(EnableChannelTeam) + ",");
 		outLines.Insert("  \"EnableChannelDirect\": " + BoolToJson(EnableChannelDirect) + ",");

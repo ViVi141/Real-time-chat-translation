@@ -53,6 +53,8 @@ End-to-end is wired. Optional: add async translation queue (non-blocking POST) i
 
 ## Runtime config switches (RTCT.JSON)
 
+- **EnableTranslation**：是否启用翻译。默认 true；设为 false 时所有聊天仅投递原文、不请求 API，可防恶意刷量。
+- **HeartbeatIntervalMs**：定时心跳间隔（毫秒），0 表示关闭。大于 0 时按间隔向翻译接口发送一次最小请求；成功时自动重置熔断器，便于服务恢复后立刻恢复翻译。
 - RequestTimeoutMs: HTTP 请求超时（毫秒）。默认 15000；若 LLM 较慢或网络延迟大，可在 RTCT.JSON 中增大（如 30000）。
 - UseProxyGateway: false = direct OpenAI-compatible endpoint, true = local proxy endpoint.
 - ProxyTranslatePath: when UseProxyGateway is true, request path appended to OpenAIBaseUrl (default /translate).
@@ -65,6 +67,7 @@ End-to-end is wired. Optional: add async translation queue (non-blocking POST) i
 - RTTAdminUids: comma-separated backend UIDs for RTT admin (optional). If either list is set, RTT checks it first, then falls back to SCR_PlayerListedAdminManagerComponent. Admin result is cached per player (invalidated on disconnect and config reload).
 - Admin detection also includes #Login-granted admins via PlayerManager.HasPlayerRole(playerId, EPlayerRole.ADMINISTRATOR) or EPlayerRole.SESSION_ADMINISTRATOR.
 - When the message sender is an admin, that admin receives a single line with original + Chinese + English + Russian translations (only visible to that sending admin).
+- 运行时可用 **/rtt translation off** 关闭翻译（不发起 API 请求），**/rtt translation on** 重新开启；**/rtt status** 会显示当前 translation=on|off。
 
 ## Backend 日志说明
 
