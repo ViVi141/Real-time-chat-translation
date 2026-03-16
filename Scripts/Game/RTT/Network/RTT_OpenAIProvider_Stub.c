@@ -2,11 +2,15 @@ class RTT_OpenAIProviderCallbackWrapper : RTT_TranslationCallback
 {
 	protected ref RTT_OpenAIProvider_Stub m_Provider;
 	protected ref RTT_TranslationCallback m_Inner;
+	protected ref RTT_TranslationRequest m_Request;
+	protected int m_RetryCount;
 
-	void RTT_OpenAIProviderCallbackWrapper(RTT_OpenAIProvider_Stub provider, RTT_TranslationCallback inner)
+	void RTT_OpenAIProviderCallbackWrapper(RTT_OpenAIProvider_Stub provider, RTT_TranslationCallback inner, RTT_TranslationRequest request, int retryCount = 0)
 	{
 		m_Provider = provider;
 		m_Inner = inner;
+		m_Request = request;
+		m_RetryCount = retryCount;
 	}
 
 	override void OnSuccess(RTT_TranslationResult result)
@@ -19,15 +23,28 @@ class RTT_OpenAIProviderCallbackWrapper : RTT_TranslationCallback
 
 	override void OnFailure(string errorCode, string message)
 	{
-		if (m_Inner)
+		if (m_Provider && m_Request && m_Provider.ShouldRetry(errorCode, m_RetryCount))
 		{
-			RTT_TranslationResult result = new RTT_TranslationResult();
-			result.TranslatedText = "";
-			result.State = RTT_TRANSLATION_STATE_FAILED;
-			result.ErrorCode = errorCode;
-			result.ErrorMessage = message;
-			m_Inner.OnSuccess(result);
+			Print(string.Format("[RTT] uid=%1 state=retry attempt=%2 code=%3", m_Request.MessageId, (m_RetryCount + 1).ToString(), errorCode));
+			m_Provider.RetryTranslate(m_Request, m_Inner, m_RetryCount + 1);
+			return;
 		}
+
+		RTT_TranslationResult result = new RTT_TranslationResult();
+		result.MessageId = m_Request.MessageId;
+		result.OriginalText = m_Request.SourceText;
+		result.TranslatedText = m_Request.SourceText;
+		result.SourceLanguage = m_Request.SourceLanguage;
+		result.TargetLanguage = m_Request.TargetLanguage;
+		result.State = RTT_TRANSLATION_STATE_FAILED;
+		result.ErrorCode = errorCode;
+		result.ErrorMessage = message;
+		result.CompletedAtMs = 0;
+
+		if (m_Provider)
+			m_Provider.NotifyTranslationComplete(result);
+		if (m_Inner)
+			m_Inner.OnSuccess(result);
 	}
 }
 
@@ -79,7 +96,42 @@ class RTT_OpenAIProvider_Stub : RTT_TranslationProvider
 
 		Print(string.Format("[RTT] uid=%1 state=requesting provider", request.MessageId));
 
-		RTT_OpenAIProviderCallbackWrapper wrapper = new RTT_OpenAIProviderCallbackWrapper(this, callback);
+		RTT_OpenAIProviderCallbackWrapper wrapper = new RTT_OpenAIProviderCallbackWrapper(this, callback, request, 0);
+		m_Transport.TranslateWithOpenAI(
+			m_Config.OpenAIBaseUrl,
+			m_Config.OpenAIApiKey,
+			m_Config.OpenAIModel,
+			payload,
+			m_Config.RequestTimeoutMs,
+			request,
+			wrapper,
+			m_Config.UseProxyGateway,
+			m_Config.ProxyTranslatePath,
+			m_Config.SendAuthorizationHeader
+		);
+	}
+
+	int GetMaxRetryCount()
+	{
+		if (!m_Config)
+			return 0;
+		return m_Config.MaxRetryCount;
+	}
+
+	bool ShouldRetry(string errorCode, int retryCount)
+	{
+		return IsRetryableError(errorCode) && retryCount < GetMaxRetryCount();
+	}
+
+	void RetryTranslate(RTT_TranslationRequest request, RTT_TranslationCallback callback, int retryCount)
+	{
+		if (!request || !callback)
+			return;
+
+		string prompt = RTT_OpenAIProtocol.BuildPrompt(request.SourceText, request.SourceLanguage, request.TargetLanguage);
+		string payload = RTT_OpenAIProtocol.BuildChatCompletionsPayload(m_Config.OpenAIModel, prompt);
+
+		RTT_OpenAIProviderCallbackWrapper wrapper = new RTT_OpenAIProviderCallbackWrapper(this, callback, request, retryCount);
 		m_Transport.TranslateWithOpenAI(
 			m_Config.OpenAIBaseUrl,
 			m_Config.OpenAIApiKey,
@@ -112,6 +164,9 @@ class RTT_OpenAIProvider_Stub : RTT_TranslationProvider
 	protected bool IsRetryableError(string errorCode)
 	{
 		if (errorCode == "HTTP_SEND_FAILED")
+			return true;
+
+		if (errorCode == "TIMEOUT")
 			return true;
 
 		if (errorCode.IndexOf("HTTP_STATUS_5") == 0)

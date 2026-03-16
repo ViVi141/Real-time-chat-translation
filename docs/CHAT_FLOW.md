@@ -45,7 +45,7 @@
 
 ### 2.2 RouteIncomingMessage 之后
 
-- 若消息为空或被识别为运行时命令（如 `/rtt ...`），则只做命令处理并 return。
+- 若消息为空或被识别为运行时命令（如 `#rtt ...`），则只做命令处理并 return。
 - 否则生成 messageId、取 sender 名称，调用 **RTT_ChatIntegration.OnChatMessageReceived(messageId, senderId, senderName, text, channel, nowMs, targetPlayerId)**。
 - **OnChatMessageReceived** 里：
   - 打调试日志（时间戳、playerId、name、text、channel、target），
@@ -66,7 +66,7 @@
 |------|------|
 | **Listen Server** | 主机有 SCR_ChatComponent，收到消息时 IsServer() 为 true，在服务端执行 HandleIncomingChat，再通过 RTT_SendTranslatedChatRpc 发译文；主机本机用 TryInjectLocalTranslatedMessage 注入。 |
 | **Dedicated Server** | 已支持：发送方客户端通过 **RTT_RequestTranslationFromClient** RPC 把 (messageId, senderId, senderName, text, channelId, targetPlayerId) 上报服务端；服务端执行 HandleIncomingChat 并 RPC 译文给各收件人。接收方客户端不再本地跑 RTT，只等服务端 RPC。 |
-| **/rtt 命令** | Listen Server 上在服务端 OnNewMessage 里处理；Dedicated 上客户端通过 **RTT_RequestRuntimeCommand** RPC 发给服务端执行，结果用 RTT_SendTranslatedChatRpc 回传。 |
+| **#rtt 命令** | Listen Server 上在服务端 OnNewMessage 里处理；Dedicated 上客户端通过 **RTT_RequestRuntimeCommand** RPC 发给服务端执行，结果用 RTT_SendTranslatedChatRpc 回传。 |
 | **channelId 与 RTT 常量** | 由 RTT_ChannelResolver 按游戏 GetChannelName 解析；私聊用 RTT_MESSAGE_CHANNEL_DIRECT，targetPlayerId = receiverId。 |
 | **显示顺序** | 原版先 `super.OnNewMessage` 显示原文；RTT 译文通过 RPC 或本地注入再插入一条。 |
 

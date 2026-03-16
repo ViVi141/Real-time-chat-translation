@@ -125,31 +125,45 @@ class RTT_Module
 
 		string root = tokens[0];
 		root.ToLower();
-		if (root != "/rtt")
+		if (root != "#rtt" && root != "rtt")
 			return false;
 
-		if (tokens.Count() == 1)
+		return HandleRuntimeCommandFromArgv(tokens, issuerPlayerId, response);
+	}
+
+	bool HandleRuntimeCommandFromArgv(array<string> argv, string issuerPlayerId, out string response)
+	{
+		response = "";
+		if (argv.Count() == 0)
+			return false;
+
+		string root = argv[0];
+		root.ToLower();
+		if (root != "#rtt" && root != "rtt")
+			return false;
+
+		if (argv.Count() == 1)
 		{
-			response = "[RTT] Commands: /rtt status | /rtt stats | /rtt translation <on|off> | /rtt channel <global|team|direct> <on|off> | /rtt cache <clear|clearall|reload> | /rtt reload | /rtt lang <code>";
+			response = "[RTT] Commands: #rtt status | #rtt stats | #rtt translation <on|off> | #rtt channel <global|team|direct> <on|off> | #rtt cache <clear|clearall|reload> | #rtt reload | #rtt lang <code>";
 			return true;
 		}
 
-		string action = tokens[1];
+		string action = argv[1];
 		action.ToLower();
 
 		if (action == "translation")
 		{
-			if (tokens.Count() < 3)
+			if (argv.Count() < RTT_ETranslationArgs.RTTA_END)
 			{
 				string transState;
 				if (m_Config.EnableTranslation)
 					transState = "on";
 				else
 					transState = "off";
-				response = "[RTT] translation=" + transState + " (use /rtt translation on|off)";
+				response = "[RTT] translation=" + transState + " (use #rtt translation on|off)";
 				return true;
 			}
-			string onOff = tokens[2];
+			string onOff = argv[RTT_ETranslationArgs.RTTA_ONOFF];
 			onOff.ToLower();
 			if (onOff == "on")
 			{
@@ -163,7 +177,7 @@ class RTT_Module
 				response = "[RTT] Translation disabled (no API calls).";
 				return true;
 			}
-			response = "[RTT] Use /rtt translation on | off";
+			response = "[RTT] Use #rtt translation on | off";
 			return true;
 		}
 
@@ -201,13 +215,13 @@ class RTT_Module
 
 		if (action == "lang")
 		{
-			if (tokens.Count() < 3)
+			if (argv.Count() < RTT_ELangArgs.RTLA_END)
 			{
-				response = "[RTT] Usage: /rtt lang <language-code>";
+				response = "[RTT] Usage: #rtt lang <language-code>";
 				return true;
 			}
 
-			string language = tokens[2];
+			string language = argv[RTT_ELangArgs.RTLA_CODE];
 			UpsertPlayerLanguage(issuerPlayerId, language, true, false);
 			response = "[RTT] Your language is now: " + language;
 			return true;
@@ -215,14 +229,14 @@ class RTT_Module
 
 		if (action == "channel")
 		{
-			if (tokens.Count() < 4)
+			if (argv.Count() < RTT_EChannelArgs.RTCHA_END)
 			{
-				response = "[RTT] Usage: /rtt channel <global|team|direct> <on|off>";
+				response = "[RTT] Usage: #rtt channel <global|team|direct> <on|off>";
 				return true;
 			}
 
-			string channelName = tokens[2];
-			string switchToken = tokens[3];
+			string channelName = argv[RTT_EChannelArgs.RTCHA_CHANNEL];
+			string switchToken = argv[RTT_EChannelArgs.RTCHA_ONOFF];
 			channelName.ToLower();
 			switchToken.ToLower();
 
@@ -248,13 +262,13 @@ class RTT_Module
 
 		if (action == "cache")
 		{
-			if (tokens.Count() < 3)
+			if (argv.Count() < RTT_ECacheArgs.RTCEA_END)
 			{
-				response = "[RTT] Usage: /rtt cache <clear|clearall|reload>";
+				response = "[RTT] Usage: #rtt cache <clear|clearall|reload>";
 				return true;
 			}
 
-			string cacheAction = tokens[2];
+			string cacheAction = argv[RTT_ECacheArgs.RTCEA_ACTION];
 			cacheAction.ToLower();
 
 			if (cacheAction == "clear")
@@ -282,7 +296,7 @@ class RTT_Module
 			return true;
 		}
 
-		response = "[RTT] Unknown command. Try /rtt";
+		response = "[RTT] Unknown command. Try #rtt";
 		return true;
 	}
 

@@ -17,20 +17,39 @@ modded class SCR_ChatComponent
 		RouteIncomingMessage(msg, RTT_MESSAGE_CHANNEL_DIRECT, senderId, receiverId.ToString());
 	}
 
+	protected string GetRttCommandFromMessage(string msg)
+	{
+		string t = msg.Trim();
+		if (t.Length() >= 4 && t.Substring(0, 4) == "#rtt")
+			return t;
+
+		int idx = t.IndexOf("#rtt");
+		if (idx >= 0)
+			return t.Substring(idx, t.Length() - idx);
+
+		return "";
+	}
+
 	protected void RouteIncomingMessage(string msg, int channelId, int senderId, string targetPlayerId = "")
 	{
 		if (msg == "")
 			return;
 
-		if (!Replication.IsServer() && msg.Length() >= 4 && msg.Substring(0, 4) == "/rtt")
+		string rttCmd = GetRttCommandFromMessage(msg);
+		if (!Replication.IsServer() && rttCmd != "")
 		{
 			SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
 			if (gameMode)
-				gameMode.RTT_RequestRuntimeCommand(GetLocalPlayerId().ToString(), msg);
+				gameMode.RTT_RequestRuntimeCommand(GetLocalPlayerId().ToString(), rttCmd);
 			return;
 		}
 
-		if (TryHandleRuntimeCommand(msg, senderId))
+		if (rttCmd != "")
+		{
+			if (TryHandleRuntimeCommand(rttCmd, senderId))
+				return;
+		}
+		else if (TryHandleRuntimeCommand(msg, senderId))
 			return;
 
 		RTT_ChatIntegration integration = GetIntegration();

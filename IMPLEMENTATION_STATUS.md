@@ -34,15 +34,15 @@ Implemented modules:
 3. ~~Harden RPC delivery with stronger authority checks and optional acknowledgment metrics~~ — **Done.** RpcDo runs only on clients (server returns); only recipient client counts delivered/dropped; optional client→server ack RPC for server-side stats.
 4. Improve timeout realism and non-blocking request flow (retry/circuit-breaker baseline is implemented). — Deferred: would require request queue and per-tick processing.
 5. ~~Add cache pruning/compaction policy for long-running servers~~ — **Done.** PruneExpired(nowMs) evicts expired entries; Put() prunes when at capacity.
-6. ~~Add richer metrics/ACL for admin controls and runtime command interface~~ — **Done.** /rtt stats (sent/delivered/dropped + drop reasons); admin-only via SCR_PlayerListedAdminManagerComponent.
+6. ~~Add richer metrics/ACL for admin controls and runtime command interface~~ — **Done.** #rtt stats (sent/delivered/dropped + drop reasons); admin-only via SCR_PlayerListedAdminManagerComponent.
 
 Implemented now (baseline):
-- /rtt status
-- /rtt stats (RPC sent/delivered/dropped + drop reasons; server-side via ack RPC)
-- /rtt reload
-- /rtt lang <code>
-- /rtt channel <global|team|direct> <on|off>
-- /rtt cache <clear|clearall|reload>
+- #rtt status
+- #rtt stats (RPC sent/delivered/dropped + drop reasons; server-side via ack RPC)
+- #rtt reload
+- #rtt lang <code>
+- #rtt channel <global|team|direct> <on|off>
+- #rtt cache <clear|clearall|reload>
 - Translation cache clear/count/reload runtime controls
 - Runtime slash commands are server-authoritative and admin-only (checked against listed-admin manager).
 - RTCT.JSON load/create/save is now server-side only; clients do not generate config files.
@@ -55,7 +55,8 @@ End-to-end is wired. Optional: add async translation queue (non-blocking POST) i
 
 - **EnableTranslation**：是否启用翻译。默认 true；设为 false 时所有聊天仅投递原文、不请求 API，可防恶意刷量。
 - **HeartbeatIntervalMs**：定时心跳间隔（毫秒），0 表示关闭。大于 0 时按间隔向翻译接口发送一次最小请求；成功时自动重置熔断器，便于服务恢复后立刻恢复翻译。
-- RequestTimeoutMs: HTTP 请求超时（毫秒）。默认 15000；若 LLM 较慢或网络延迟大，可在 RTCT.JSON 中增大（如 30000）。
+- RequestTimeoutMs: HTTP 请求超时（毫秒）。默认 15000。**说明**：脚本层未将本值传入引擎 RestApi（引擎未暴露 SetTimeout），实际 HTTP 超时由引擎默认决定；本项用于文档与未来扩展，重试逻辑会对 TIMEOUT 等可重试错误按 MaxRetryCount 重试。
+- MaxRetryCount: 可重试错误（TIMEOUT、HTTP_SEND_FAILED、5xx、429）的最大重试次数，默认 1；重试期间不更新熔断计数，仅最终失败时计入。
 - UseProxyGateway: false = direct OpenAI-compatible endpoint, true = local proxy endpoint.
 - ProxyTranslatePath: when UseProxyGateway is true, request path appended to OpenAIBaseUrl (default /translate).
 - SendAuthorizationHeader: controls whether Authorization: Bearer header is sent by game HTTP layer.
@@ -63,11 +64,11 @@ End-to-end is wired. Optional: add async translation queue (non-blocking POST) i
 - CircuitBreakerOpenRequestCount: number of subsequent requests to fast-fail while breaker is open.
 - EnableChannelGlobal / EnableChannelTeam / EnableChannelDirect: enable or disable translation by channel type.
 - EnablePersistentTranslationCache: load/save translation cache under profile for restart continuity.
-- RTTAdminPlayerIds: comma-separated player IDs that can use /rtt admin commands (optional; overrides game admin list when set).
+- RTTAdminPlayerIds: comma-separated player IDs that can use #rtt admin commands (optional; overrides game admin list when set).
 - RTTAdminUids: comma-separated backend UIDs for RTT admin (optional). If either list is set, RTT checks it first, then falls back to SCR_PlayerListedAdminManagerComponent. Admin result is cached per player (invalidated on disconnect and config reload).
 - Admin detection also includes #Login-granted admins via PlayerManager.HasPlayerRole(playerId, EPlayerRole.ADMINISTRATOR) or EPlayerRole.SESSION_ADMINISTRATOR.
 - When the message sender is an admin, that admin receives a single line with original + Chinese + English + Russian translations (only visible to that sending admin).
-- 运行时可用 **/rtt translation off** 关闭翻译（不发起 API 请求），**/rtt translation on** 重新开启；**/rtt status** 会显示当前 translation=on|off。
+- 运行时可用 **#rtt translation off** 关闭翻译（不发起 API 请求），**#rtt translation on** 重新开启；**#rtt status** 会显示当前 translation=on|off。
 
 ## Backend 日志说明
 
@@ -85,6 +86,11 @@ End-to-end is wired. Optional: add async translation queue (non-blocking POST) i
 - **支持**。RTT 不维护语言白名单，凡游戏通过 `WidgetManager.GetLanguage` 返回的语种代码都会原样用于翻译（作为目标语或源语传给 LLM）。
 - 客户端在进房或发消息时上报当前 UI 语言，服务端按该代码请求翻译；只要所用 LLM（OpenAI / DeepSeek / 本地模型等）支持对应语种即可。
 - **引擎语言标识符**：详见 [docs/ENGINE_LANGUAGE_CODES.md](docs/ENGINE_LANGUAGE_CODES.md)。引擎本地化目标表使用 `语言_国家/地区` 形式（如 en_us、zh_cn、fr_fr、ru_ru、uk_ua 等）；`WidgetManager.GetLanguage(out string)` 填入的即为该标识符，RTT 以引擎返回为准。
+
+## 译文下发方式（RPC）
+
+- 服务端向客户端下发译文使用 **RplRcver.Broadcast**：每条“收件人 + 译文”的 RPC 会发往所有客户端，客户端根据 `recipientPlayerId` 过滤，仅目标收件人注入聊天。逻辑上为按人点对点，网络层为广播。
+- **影响**：收件人数 N 时，每条消息会广播 N 次（每次 payload 不同）；人数较多时带宽与客户端处理量高于单播。若引擎后续支持按玩家单播 RPC，可考虑改为单播以优化。
 
 ## Player lifecycle sync
 
