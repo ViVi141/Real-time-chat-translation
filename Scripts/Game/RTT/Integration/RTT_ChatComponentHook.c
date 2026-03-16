@@ -21,21 +21,22 @@ modded class SCR_ChatComponent
 
 	//! SendMessage/SendPrivateMessage are proto external in base and cannot be overridden (multiple declaration error).
 
-	//! DS path: RPC on this component (player entity) so server receives it; GameMode RPC may not replicate from client on DS.
+	//! DS path: RPC on this component (player entity) so server receives it. senderLang = client's current language so DS uses it immediately (no race with ReportClientLanguage).
 	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
-	void RTT_RequestTranslationFromClient(string messageId, string senderId, string senderName, string text, int channelId, string targetPlayerId)
+	void RTT_RequestTranslationFromClient(string messageId, string senderId, string senderName, string senderLang, string text, int channelId, string targetPlayerId)
 	{
 		if (!Replication.IsServer())
 			return;
 
 		SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
 		if (gameMode)
-			gameMode.RTT_ProcessChatFromClient(messageId, senderId, senderName, text, channelId, targetPlayerId);
+			gameMode.RTT_ProcessChatFromClient(messageId, senderId, senderName, senderLang, text, channelId, targetPlayerId);
 	}
 
 	void SendRTT_RequestTranslationFromClient(string messageId, string senderId, string senderName, string text, int channelId, string targetPlayerId)
 	{
-		Rpc(RTT_RequestTranslationFromClient, messageId, senderId, senderName, text, channelId, targetPlayerId);
+		string senderLang = GetClientLanguageCode();
+		Rpc(RTT_RequestTranslationFromClient, messageId, senderId, senderName, senderLang, text, channelId, targetPlayerId);
 	}
 
 	protected string GetRttCommandFromMessage(string msg)
@@ -97,7 +98,7 @@ modded class SCR_ChatComponent
 			if (senderId == localId)
 			{
 				SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
-				Print(string.Format("[RTT] Client sending chat to server (DS path): uid=%1 channel=%2", messageId, channelId.ToString()));
+				Print(string.Format("[RTT] Client sending chat to server (DS path): uid=%1 channel=%2 lang=%3", messageId, channelId.ToString(), GetClientLanguageCode()));
 				SendRTT_RequestTranslationFromClient(messageId, senderIdStr, senderName, msg, channelId, targetPlayerId);
 			}
 			return;

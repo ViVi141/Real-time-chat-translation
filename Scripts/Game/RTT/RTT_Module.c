@@ -308,6 +308,7 @@ class RTT_Module
 		return true;
 	}
 
+	//! Only cache "not admin" so that when a player loses admin we re-check and stop giving them admin perks (e.g. three-language summary).
 	bool IsPlayerAdmin(string playerId)
 	{
 		if (!Replication.IsServer())
@@ -325,8 +326,8 @@ class RTT_Module
 			return true;
 
 		int cached = GetCachedAdmin(playerId);
-		if (cached >= 0)
-			return (cached == 1);
+		if (cached == 0)
+			return false;
 
 		PlayerManager playerManager = GetGame().GetPlayerManager();
 		if (playerManager)
@@ -340,7 +341,10 @@ class RTT_Module
 
 		SCR_PlayerListedAdminManagerComponent manager = GetAdminManager();
 		if (!manager)
+		{
+			SetCachedAdmin(playerId, false);
 			return false;
+		}
 
 		bool isAdmin = manager.IsPlayerOnAdminList(playerIdInt);
 		SetCachedAdmin(playerId, isAdmin);

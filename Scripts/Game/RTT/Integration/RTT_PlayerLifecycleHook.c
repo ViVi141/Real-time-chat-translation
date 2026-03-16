@@ -30,17 +30,20 @@ modded class SCR_BaseGameMode
 		Print(string.Format("[RTT] Client language reported: playerId=%1 lang=%2", playerId, languageCode));
 	}
 
-	//! Called from SCR_ChatComponent RPC handler on server (DS path); not an RPC itself.
-	void RTT_ProcessChatFromClient(string messageId, string senderId, string senderName, string text, int channelId, string targetPlayerId)
+	//! Called from SCR_ChatComponent RPC handler on server (DS path). senderLang from client so DS uses correct language (no race with ReportClientLanguage).
+	void RTT_ProcessChatFromClient(string messageId, string senderId, string senderName, string senderLang, string text, int channelId, string targetPlayerId)
 	{
 		if (!Replication.IsServer())
 			return;
 
-		Print(string.Format("[RTT] DS: server received chat RPC uid=%1 sender=%2 channel=%3 len=%4", messageId, senderId, channelId.ToString(), text.Length().ToString()));
+		Print(string.Format("[RTT] DS: server received chat RPC uid=%1 sender=%2 lang=%3 channel=%4 len=%5", messageId, senderId, senderLang, channelId.ToString(), text.Length().ToString()));
 
 		RTT_Module module = RTT_Module.GetInstance();
 		if (!module)
 			return;
+
+		if (senderLang != "")
+			module.UpsertPlayerLanguage(senderId, senderLang, true, false);
 
 		s_RTT_ServerMessageCounter = s_RTT_ServerMessageCounter + 1;
 		int nowMs = s_RTT_ServerMessageCounter;
