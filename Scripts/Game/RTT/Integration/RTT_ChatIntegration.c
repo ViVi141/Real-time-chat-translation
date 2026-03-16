@@ -80,7 +80,7 @@ class RTT_ChatIntegration
 		string logLine = line;
 		if (logLine.Length() > 80)
 			logLine = logLine.Substring(0, 80) + "...";
-		Print(string.Format("[RTT] uid=%1 state=%2 recipient=%3 译文=\"%4\"", messageId, stateStr, playerId, logLine));
+		Print(string.Format("[RTT] uid=%1 state=%2 recipient=%3 line=\"%4\"", messageId, stateStr, playerId, logLine));
 
 		if (Replication.IsServer())
 		{

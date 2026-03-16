@@ -525,7 +525,7 @@ class RTT_AdminMultiLangAggregator
 		if (m_Count != 3)
 			return;
 
-		m_Result.TranslatedText = "原文: " + m_Result.OriginalText + " | 中文: " + m_Zh + " | EN: " + m_En + " | RU: " + m_Ru;
+		m_Result.TranslatedText = "Original: " + m_Result.OriginalText + " | ZH: " + m_Zh + " | EN: " + m_En + " | RU: " + m_Ru;
 		m_Result.State = RTT_TRANSLATION_STATE_TRANSLATED;
 
 		if (m_Ready)
@@ -585,7 +585,7 @@ class RTT_InlineTranslateCallbackMultiRecipient : RTT_TranslationCallback
 			for (int i = 0; i < m_RecipientIds.Count(); i++)
 			{
 				string recipientId = m_RecipientIds[i];
-				Print(string.Format("[RTT] uid=%1 state=delivery_ready recipient=%2 译文=\"%3\"", m_MessageId, recipientId, logText));
+				Print(string.Format("[RTT] uid=%1 state=delivery_ready recipient=%2 line=\"%3\"", m_MessageId, recipientId, logText));
 				m_OnDeliveryReady.OnReady(recipientId, m_SenderId, m_SenderName, m_MessageId, m_Target);
 			}
 		}
@@ -659,7 +659,7 @@ class RTT_InlineTranslateCallback : RTT_TranslationCallback
 			string logText = m_Target.TranslatedText;
 			if (logText.Length() > 80)
 				logText = logText.Substring(0, 80) + "...";
-			Print(string.Format("[RTT] uid=%1 state=delivery_ready recipient=%2 译文=\"%3\"", m_MessageId, m_RecipientId, logText));
+			Print(string.Format("[RTT] uid=%1 state=delivery_ready recipient=%2 line=\"%3\"", m_MessageId, m_RecipientId, logText));
 			m_OnDeliveryReady.OnReady(m_RecipientId, m_SenderId, m_SenderName, m_MessageId, m_Target);
 		}
 	}

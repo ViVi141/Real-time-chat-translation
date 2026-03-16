@@ -94,7 +94,7 @@ class RTT_TransportRestHolder
 			string logText = translated;
 			if (logText.Length() > 80)
 				logText = logText.Substring(0, 80) + "...";
-			Print(string.Format("[RTT] uid=%1 state=translated 译文=\"%2\"", uid, logText));
+			Print(string.Format("[RTT] uid=%1 state=translated line=\"%2\"", uid, logText));
 			RTT_TranslationResult result = new RTT_TranslationResult();
 			result.MessageId = m_Request.MessageId;
 			result.OriginalText = m_Request.SourceText;
