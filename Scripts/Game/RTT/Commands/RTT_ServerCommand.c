@@ -82,9 +82,6 @@ class RTT_ServerCommand : ScrServerCommand
 		if (!module)
 			return new ScrServerCmdResult("[RTT] Module not available.", EServerCmdResultType.ERR);
 
-		if (!module.IsPlayerAdmin(issuerPlayerId))
-			return new ScrServerCmdResult("[RTT] Permission denied. Admin required.", EServerCmdResultType.ERR);
-
 		string response = "";
 		bool handled = module.HandleRuntimeCommandFromArgv(argv, issuerPlayerId, response);
 		if (!handled)

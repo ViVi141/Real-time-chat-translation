@@ -1,16 +1,18 @@
 class RTT_AdminMultiLangReadyImpl : RTT_AdminMultiLangReady
 {
 	protected ref RTT_ChatIntegration m_Integration;
+	protected int m_ChannelId;
 
-	void RTT_AdminMultiLangReadyImpl(RTT_ChatIntegration integration)
+	void RTT_AdminMultiLangReadyImpl(RTT_ChatIntegration integration, int channelId)
 	{
 		m_Integration = integration;
+		m_ChannelId = channelId;
 	}
 
 	override void OnReady(string recipientId, string senderId, string senderName, string messageId, RTT_TranslationResult result)
 	{
 		if (m_Integration)
-			m_Integration.PresentToClient(recipientId, senderId, senderName, messageId, result, RTT_MESSAGE_CHANNEL_GLOBAL);
+			m_Integration.PresentToClient(recipientId, senderId, senderName, messageId, result, m_ChannelId);
 	}
 }
 
@@ -53,7 +55,7 @@ class RTT_ChatIntegration
 		envelope.TimestampMs = nowMs;
 
 		array<ref RTT_ClientDelivery> deliveries;
-		RTT_AdminMultiLangReadyImpl readyCallback = new RTT_AdminMultiLangReadyImpl(this);
+		RTT_AdminMultiLangReadyImpl readyCallback = new RTT_AdminMultiLangReadyImpl(this, envelope.Channel);
 		m_Module.HandleIncomingChat(envelope, nowMs, deliveries, readyCallback);
 
 		for (int i = 0; i < deliveries.Count(); i++)

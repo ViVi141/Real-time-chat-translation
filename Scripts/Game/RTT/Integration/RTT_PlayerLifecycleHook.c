@@ -68,12 +68,6 @@ modded class SCR_BaseGameMode
 		if (!module)
 			return;
 
-		if (!module.IsPlayerAdmin(issuerPlayerId))
-		{
-			RTT_SendTranslatedChatRpc(issuerPlayerId, "0", "RTT", "rtt_cmd_denied", "(RTT) Permission denied. Admin required.", RTT_MESSAGE_CHANNEL_GLOBAL);
-			return;
-		}
-
 		string response;
 		if (!module.HandleRuntimeCommand(issuerPlayerId, rawMessage, response))
 			return;

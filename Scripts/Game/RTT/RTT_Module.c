@@ -149,7 +149,7 @@ class RTT_Module
 
 		if (argv.Count() == 1)
 		{
-			response = "(RTT) Commands: #rtt status | #rtt stats | #rtt translation <on|off> | #rtt channel <global|group|faction|vehicle|local|direct> <on|off> | #rtt cache <clear|clearall|reload> | #rtt reload | #rtt lang <code>";
+			response = "(RTT) Commands: #rtt status | #rtt stats | #rtt translation <on|off> | #rtt channel <global|group|faction|vehicle|local|direct> <on|off> | #rtt cache <clear|clearall|reload> | #rtt reload | #rtt reset | #rtt lang <code>";
 			return true;
 		}
 
@@ -214,7 +214,15 @@ class RTT_Module
 		{
 			m_Config.LoadFromProfile();
 			m_LastConfigHash = m_Config.GetProfileHash();
-			response = "(RTT) Config reloaded from profile.";
+			RTT_OpenAIProvider_Stub.ResetCircuitBreaker();
+			response = "(RTT) Config reloaded from profile. Circuit breaker reset.";
+			return true;
+		}
+
+		if (action == "reset")
+		{
+			RTT_OpenAIProvider_Stub.ResetCircuitBreaker();
+			response = "(RTT) Circuit breaker reset. Translation will be retried.";
 			return true;
 		}
 

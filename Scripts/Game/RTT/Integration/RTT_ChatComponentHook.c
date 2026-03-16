@@ -124,12 +124,6 @@ modded class SCR_ChatComponent
 		if (!module)
 			return true;
 
-		if (!module.IsPlayerAdmin(senderIdStr))
-		{
-			SendRuntimeFeedbackToPlayer(senderIdStr, "(RTT) Permission denied. Admin required.");
-			return true;
-		}
-
 		string response;
 		if (!module.HandleRuntimeCommand(senderIdStr, msg, response))
 			return true;
