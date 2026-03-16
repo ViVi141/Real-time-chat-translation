@@ -72,6 +72,17 @@
 
 ---
 
+## 4. Dedicated Server 注意与排错
+
+- **配置自动重载**：在 DS 上热重载依赖 CallLater/世界 tick，可能不生效；需用 **#rtt reload** 手动重载 RTCT.JSON。
+- **DS 聊天入口**：SendMessage/SendPrivateMessage 为引擎 proto external，无法 override。DS 上依赖**发送方客户端**在 **OnNewMessage** 中收到自己的消息后调用 **RTT_RequestTranslationFromClient** RPC 上报服务端。若引擎在 DS 上不把发送者自己的消息回显给发送者，则不会有人发 RPC，服务端不会有聊天日志与翻译。
+- **排错**：
+  - 发送一条聊天后，在**客户端**日志中查看是否出现 `[RTT] Client sending chat to server (DS path): uid=...`；在**服务端**查看 `[RTT] DS: server received chat RPC uid=...`。若客户端无“Client sending chat”，说明发送方未收到自己的消息，属引擎行为。
+  - 在**服务端**日志中查看是否出现 `[RTT] DS: server received chat RPC`。若客户端有发送日志而服务端没有，则可能是 RPC 未到达或权限问题。
+  - 若服务端已有 `DS: server received chat RPC` 但仍无翻译/无后续日志，再检查 EnableTranslation、频道开关、API 可达性及心跳是否正常。
+
+---
+
 ## 5. RTT 日志：UID 与翻译状态
 
 每条聊天在 RTT 内使用**唯一 ID（uid）**，与 `messageId` 一致（格式 `rtt_<senderId>_<counter>`）。所有相关日志都带 `uid=...`，便于按对话追踪。

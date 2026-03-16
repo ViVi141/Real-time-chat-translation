@@ -8,6 +8,8 @@ modded class SCR_ChatComponent
 	override void OnNewMessage(string msg, int channelId, int senderId)
 	{
 		super.OnNewMessage(msg, channelId, senderId);
+		if (msg != "" && msg.Length() <= 128)
+			Print(string.Format("[RTT] OnNewMessage: len=%1 ch=%2 sender=%3", msg.Length().ToString(), channelId.ToString(), senderId.ToString()));
 		RouteIncomingMessage(msg, channelId, senderId);
 	}
 
@@ -16,6 +18,9 @@ modded class SCR_ChatComponent
 		super.OnNewPrivateMessage(msg, senderId, receiverId);
 		RouteIncomingMessage(msg, RTT_MESSAGE_CHANNEL_DIRECT, senderId, receiverId.ToString());
 	}
+
+	//! SendMessage/SendPrivateMessage are proto external in base and cannot be overridden (multiple declaration error).
+	//! DS path: rely on client receiving own message in OnNewMessage then sending RTT_RequestTranslationFromClient RPC.
 
 	protected string GetRttCommandFromMessage(string msg)
 	{
@@ -54,7 +59,10 @@ modded class SCR_ChatComponent
 
 		RTT_ChatIntegration integration = GetIntegration();
 		if (!integration)
+		{
+			Print("[RTT] RouteIncomingMessage: GetIntegration() null, skip.");
 			return;
+		}
 
 		s_RTT_MessageCounter = s_RTT_MessageCounter + 1;
 
@@ -64,13 +72,22 @@ modded class SCR_ChatComponent
 		string senderName = ResolveSenderName(senderId);
 
 		int localId = GetLocalPlayerId();
-		if (!Replication.IsServer())
+		bool isServer = Replication.IsServer();
+		Print(string.Format("[RTT] RouteIncomingMessage: isServer=%1 senderId=%2 localId=%3 channel=%4 (self=%5)",
+			isServer.ToString(), senderIdStr, localId.ToString(), channelId.ToString(), (senderId == localId).ToString()));
+
+		if (!isServer)
 		{
 			if (senderId == localId)
 			{
 				SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
 				if (gameMode)
+				{
+					Print(string.Format("[RTT] Client sending chat to server (DS path): uid=%1 channel=%2", messageId, channelId.ToString()));
 					gameMode.RTT_RequestTranslationFromClient(messageId, senderIdStr, senderName, msg, channelId, targetPlayerId);
+				}
+				else
+					Print("[RTT] Client skipped RPC: GameMode null (DS path).");
 			}
 			return;
 		}
@@ -137,13 +154,58 @@ modded class SCR_ChatComponent
 		return name;
 	}
 
+	//! Normalize UI locale (e.g. "en_us", "zh-CN", "English") to ISO 639-1 two-letter code for translation API.
+	protected string NormalizeLanguageCode(string raw)
+	{
+		if (raw.IsEmpty())
+			return "en";
+
+		raw = raw.Trim();
+		int sep = raw.IndexOf("_");
+		if (sep < 0)
+			sep = raw.IndexOf("-");
+		if (sep > 0)
+			raw = raw.Substring(0, sep);
+		raw = raw.Trim();
+
+		if (raw.Length() >= 2)
+		{
+			string code = raw.Substring(0, 2);
+			code.ToLower();
+			// Chinese locale often reported as "zh"; "ch" from "Chinese" -> zh
+			if (code == "ch")
+				return "zh";
+			return code;
+		}
+
+		// Full name fallbacks (game may return "English", "Chinese", etc.)
+		string lower = raw;
+		lower.ToLower();
+		if (lower.IndexOf("chin") >= 0)
+			return "zh";
+		if (lower.IndexOf("engl") >= 0)
+			return "en";
+		if (lower.IndexOf("russ") >= 0)
+			return "ru";
+		if (lower.IndexOf("german") >= 0)
+			return "de";
+		if (lower.IndexOf("french") >= 0)
+			return "fr";
+		if (lower.IndexOf("span") >= 0)
+			return "es";
+		if (lower.IndexOf("japan") >= 0)
+			return "ja";
+		if (lower.IndexOf("korean") >= 0)
+			return "ko";
+
+		return "en";
+	}
+
 	protected string GetClientLanguageCode()
 	{
 		string lang;
 		WidgetManager.GetLanguage(lang);
-		if (lang.IsEmpty())
-			return "en";
-		return lang;
+		return NormalizeLanguageCode(lang);
 	}
 
 	protected void ReportClientLanguageToServerOnce()

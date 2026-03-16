@@ -30,6 +30,8 @@ modded class SCR_BaseGameMode
 		if (!Replication.IsServer())
 			return;
 
+		Print(string.Format("[RTT] DS: server received chat RPC uid=%1 sender=%2 channel=%3 len=%4", messageId, senderId, channelId.ToString(), text.Length().ToString()));
+
 		RTT_Module module = RTT_Module.GetInstance();
 		if (!module)
 			return;

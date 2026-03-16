@@ -62,14 +62,9 @@ class RTT_TranslationOrchestrator
 				langSummary = langSummary + ",";
 			langSummary = langSummary + distinctLangs[li];
 		}
-		int totalRecipients = 0;
-		for (int ri = 0; ri < recipients.Count(); ri++)
-		{
-			if (recipients[ri].OwnerPlayerId != envelope.SenderId)
-				totalRecipients = totalRecipients + 1;
-		}
-		Print(string.Format("[RTT] uid=%1 language_stats recipients=%2 languages=%3 (%4)", envelope.MessageId, totalRecipients.ToString(), distinctLangs.Count().ToString(), langSummary));
+		Print(string.Format("[RTT] uid=%1 language_stats recipients=%2 languages=%3 (%4)", envelope.MessageId, recipients.Count().ToString(), distinctLangs.Count().ToString(), langSummary));
 
+		// Admin multi-lang: one aggregated line for admin; sender echo otherwise comes from per-language loop below.
 		for (int i = 0; i < recipients.Count(); i++)
 		{
 			RTT_PlayerLanguagePreference pref = recipients[i];
@@ -79,13 +74,6 @@ class RTT_TranslationOrchestrator
 			{
 				RTT_AdminMultiLangAggregator aggregator = new RTT_AdminMultiLangAggregator(m_Config, m_Provider, onAdminMultiLangReady);
 				aggregator.Start(envelope, nowMs);
-			}
-			else
-			{
-				RTT_ClientDelivery delivery = new RTT_ClientDelivery();
-				delivery.RecipientPlayerId = pref.OwnerPlayerId;
-				delivery.Result = BuildOriginalOnly(envelope, pref.PreferredLanguage, nowMs);
-				deliveries.Insert(delivery);
 			}
 			break;
 		}
@@ -130,24 +118,22 @@ class RTT_TranslationOrchestrator
 		}
 	}
 
+	//! Include sender so they get a translated echo in their preferred language.
 	protected void GetDistinctTargetLanguagesFromRecipients(array<ref RTT_PlayerLanguagePreference> recipients, string senderId, out array<string> distinctLangs)
 	{
 		for (int i = 0; i < recipients.Count(); i++)
 		{
-			if (recipients[i].OwnerPlayerId == senderId)
-				continue;
 			string lang = recipients[i].PreferredLanguage;
 			if (distinctLangs.Find(lang) < 0)
 				distinctLangs.Insert(lang);
 		}
 	}
 
+	//! Include sender so they receive the translated echo in this language.
 	protected void GetRecipientIdsForLanguage(array<ref RTT_PlayerLanguagePreference> recipients, string senderId, string language, out array<string> recipientIds)
 	{
 		for (int i = 0; i < recipients.Count(); i++)
 		{
-			if (recipients[i].OwnerPlayerId == senderId)
-				continue;
 			if (recipients[i].PreferredLanguage == language)
 				recipientIds.Insert(recipients[i].OwnerPlayerId);
 		}

@@ -51,8 +51,13 @@ class RTT_Module
 		m_UidLanguageValues = new array<string>();
 		m_AdminCachePlayerIds = new array<string>();
 		m_AdminCacheIsAdmin = new array<int>();
-		StartConfigWatcher();
-		StartHeartbeat();
+
+		// Only run config watcher and heartbeat on server; client uses module only for local language pref and RPC.
+		if (Replication.IsServer())
+		{
+			StartConfigWatcher();
+			StartHeartbeat();
+		}
 	}
 
 	void ~RTT_Module()
