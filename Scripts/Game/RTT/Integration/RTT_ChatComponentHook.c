@@ -117,7 +117,7 @@ modded class SCR_ChatComponent
 
 		s_RTT_MessageCounter = s_RTT_MessageCounter + 1;
 		string messageId = "rtt_cmd_srv_" + s_RTT_MessageCounter.ToString();
-		gameMode.RTT_SendTranslatedChatRpc(recipientPlayerId, "0", "RTT", messageId, line);
+		gameMode.RTT_SendTranslatedChatRpc(recipientPlayerId, "0", "RTT", messageId, line, RTT_MESSAGE_CHANNEL_GLOBAL);
 	}
 
 	protected string ResolveSenderName(int senderId)

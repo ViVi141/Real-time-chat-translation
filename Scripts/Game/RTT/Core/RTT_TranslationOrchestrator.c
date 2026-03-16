@@ -350,8 +350,14 @@ class RTT_TranslationOrchestrator
 		string policyName = RTT_ChannelResolver.GetChannelPolicyName(channel);
 		if (policyName == "global")
 			return m_Config.EnableChannelGlobal;
-		if (policyName == "team")
-			return m_Config.EnableChannelTeam;
+		if (policyName == "group")
+			return m_Config.EnableChannelGroup;
+		if (policyName == "faction")
+			return m_Config.EnableChannelFaction;
+		if (policyName == "vehicle")
+			return m_Config.EnableChannelVehicle;
+		if (policyName == "local")
+			return m_Config.EnableChannelLocal;
 		if (policyName == "direct")
 			return m_Config.EnableChannelDirect;
 
@@ -369,9 +375,27 @@ class RTT_TranslationOrchestrator
 			return;
 		}
 
-		if (lower == "team")
+		if (lower == "group")
 		{
-			m_Config.EnableChannelTeam = enabled;
+			m_Config.EnableChannelGroup = enabled;
+			return;
+		}
+
+		if (lower == "faction")
+		{
+			m_Config.EnableChannelFaction = enabled;
+			return;
+		}
+
+		if (lower == "vehicle")
+		{
+			m_Config.EnableChannelVehicle = enabled;
+			return;
+		}
+
+		if (lower == "local")
+		{
+			m_Config.EnableChannelLocal = enabled;
 			return;
 		}
 
@@ -384,7 +408,9 @@ class RTT_TranslationOrchestrator
 
 	string GetChannelPolicySummary()
 	{
-		return "global=" + BoolText(m_Config.EnableChannelGlobal) + ", team=" + BoolText(m_Config.EnableChannelTeam) + ", direct=" + BoolText(m_Config.EnableChannelDirect);
+		string s = "global=" + BoolText(m_Config.EnableChannelGlobal) + ", group=" + BoolText(m_Config.EnableChannelGroup) + ", faction=" + BoolText(m_Config.EnableChannelFaction);
+		s = s + ", vehicle=" + BoolText(m_Config.EnableChannelVehicle) + ", local=" + BoolText(m_Config.EnableChannelLocal) + ", direct=" + BoolText(m_Config.EnableChannelDirect);
+		return s;
 	}
 
 	void ClearTranslationCache(bool clearPersisted = false)

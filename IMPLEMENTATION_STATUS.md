@@ -24,7 +24,7 @@ Implemented modules:
 - RPC relay now tracks sent/delivered/dropped counters and logs periodic health stats.
 - Local injection path now returns drop reasons (recipient mismatch, duplicate, missing panel, etc.).
 - RPC relay now tracks drop-reason buckets in periodic stats logs.
-- Channel-level translation policy toggles are now configurable (global/team/direct).
+- Channel-level translation policy toggles are now configurable (global, group, faction, vehicle, local, direct—same as game channel types).
 - Translation cache persistence toggles are now implemented (load on startup, save on successful updates).
 
 ## What is still TODO (updated)
@@ -41,7 +41,7 @@ Implemented now (baseline):
 - #rtt stats (RPC sent/delivered/dropped + drop reasons; server-side via ack RPC)
 - #rtt reload
 - #rtt lang <code>
-- #rtt channel <global|team|direct> <on|off>
+- #rtt channel <global|group|faction|vehicle|local|direct> <on|off>
 - #rtt cache <clear|clearall|reload>
 - Translation cache clear/count/reload runtime controls
 - Runtime slash commands are server-authoritative and admin-only (checked against listed-admin manager).
@@ -62,7 +62,7 @@ End-to-end is wired. Optional: add async translation queue (non-blocking POST) i
 - SendAuthorizationHeader: controls whether Authorization: Bearer header is sent by game HTTP layer.
 - CircuitBreakerFailureThreshold: consecutive failed requests before opening the breaker.
 - CircuitBreakerOpenRequestCount: number of subsequent requests to fast-fail while breaker is open.
-- EnableChannelGlobal / EnableChannelTeam / EnableChannelDirect: enable or disable translation by channel type.
+- EnableChannelGlobal / EnableChannelGroup / EnableChannelFaction / EnableChannelVehicle / EnableChannelLocal / EnableChannelDirect: enable or disable translation by channel type (aligned with game: Global, Group, Faction, Vehicle, Local, Direct).
 - EnablePersistentTranslationCache: load/save translation cache under profile for restart continuity.
 - RTTAdminPlayerIds: comma-separated player IDs that can use #rtt admin commands (optional; overrides game admin list when set).
 - RTTAdminUids: comma-separated backend UIDs for RTT admin (optional). If either list is set, RTT checks it first, then falls back to SCR_PlayerListedAdminManagerComponent. Admin result is cached per player (invalidated on disconnect and config reload).
@@ -76,7 +76,8 @@ End-to-end is wired. Optional: add async translation queue (non-blocking POST) i
 
 ## Server fanout behavior
 
-- Incoming message is first mapped to channel audience.
+- Incoming message is first mapped to **channel audience** (who can see this channel).
+- **可见性决定译文语种**：收件人列表由 RTT_ChannelAudienceResolver 按频道可见性过滤——global/local 为所有玩家，group/faction 仅同阵营（同 Faction），vehicle 仅同载具，direct 仅发送者与目标玩家。翻译目标语种仅从“对该频道有可见性”的玩家的语种去重，减少无效翻译。
 - **语种统计**：在翻译前对“会收到该消息”的玩家做语种统计，得到去重后的目标语种列表；只对这些语种各发起一次翻译，再按语种分发给对应收件人（避免按人重复请求）。日志示例：`[RTT] uid=… language_stats recipients=5 languages=2 (en,zh)`。
 - Delivery is then grouped by target language to avoid duplicate translation calls.
 - For direct/private channel, audience includes sender and explicit receiver.

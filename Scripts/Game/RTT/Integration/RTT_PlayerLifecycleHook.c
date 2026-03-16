@@ -53,7 +53,7 @@ modded class SCR_BaseGameMode
 
 		if (!module.IsPlayerAdmin(issuerPlayerId))
 		{
-			RTT_SendTranslatedChatRpc(issuerPlayerId, "0", "RTT", "rtt_cmd_denied", "[RTT] Permission denied. Admin required.");
+			RTT_SendTranslatedChatRpc(issuerPlayerId, "0", "RTT", "rtt_cmd_denied", "[RTT] Permission denied. Admin required.", RTT_MESSAGE_CHANNEL_GLOBAL);
 			return;
 		}
 
@@ -62,10 +62,10 @@ modded class SCR_BaseGameMode
 			return;
 
 		s_RTT_ServerMessageCounter = s_RTT_ServerMessageCounter + 1;
-		RTT_SendTranslatedChatRpc(issuerPlayerId, "0", "RTT", "rtt_cmd_srv_" + s_RTT_ServerMessageCounter.ToString(), response);
+		RTT_SendTranslatedChatRpc(issuerPlayerId, "0", "RTT", "rtt_cmd_srv_" + s_RTT_ServerMessageCounter.ToString(), response, RTT_MESSAGE_CHANNEL_GLOBAL);
 	}
 
-	void RTT_SendTranslatedChatRpc(string recipientPlayerId, string senderId, string senderName, string messageId, string line)
+	void RTT_SendTranslatedChatRpc(string recipientPlayerId, string senderId, string senderName, string messageId, string line, int channelId)
 	{
 		if (!Replication.IsServer())
 			return;
@@ -79,13 +79,13 @@ modded class SCR_BaseGameMode
 
 		s_RttRpcSent = s_RttRpcSent + 1;
 
-		Rpc(RpcDo_RTT_DeliverTranslatedChat, recipientPlayerId, senderId, senderName, messageId, line);
+		Rpc(RpcDo_RTT_DeliverTranslatedChat, recipientPlayerId, senderId, senderName, messageId, line, channelId);
 
 		int localId = SCR_PlayerController.GetLocalPlayerId();
 		if (localId > 0 && recipientPlayerId == localId.ToString())
 		{
 			string dropReason;
-			bool delivered = RTT_ChatIntegration.TryInjectLocalTranslatedMessage(recipientPlayerId, senderId, senderName, messageId, line, dropReason);
+			bool delivered = RTT_ChatIntegration.TryInjectLocalTranslatedMessage(recipientPlayerId, senderId, senderName, messageId, line, dropReason, channelId);
 			if (delivered)
 			{
 				s_RttRpcDelivered = s_RttRpcDelivered + 1;
@@ -103,7 +103,7 @@ modded class SCR_BaseGameMode
 	}
 
 	[RplRpc(RplChannel.Reliable, RplRcver.Broadcast)]
-	protected void RpcDo_RTT_DeliverTranslatedChat(string recipientPlayerId, string senderId, string senderName, string messageId, string line)
+	protected void RpcDo_RTT_DeliverTranslatedChat(string recipientPlayerId, string senderId, string senderName, string messageId, string line, int channelId)
 	{
 		if (Replication.IsServer())
 			return;
@@ -118,7 +118,7 @@ modded class SCR_BaseGameMode
 			return;
 
 		string dropReason;
-		bool delivered = RTT_ChatIntegration.TryInjectLocalTranslatedMessage(recipientPlayerId, senderId, senderName, messageId, line, dropReason);
+		bool delivered = RTT_ChatIntegration.TryInjectLocalTranslatedMessage(recipientPlayerId, senderId, senderName, messageId, line, dropReason, channelId);
 		if (delivered)
 		{
 			s_RttRpcDelivered = s_RttRpcDelivered + 1;

@@ -30,7 +30,7 @@ Arma Reforger server addon: translates in-game chat in real time per player’s 
 
 - **One translation per language**: Recipients’ languages are collected first; one API request per distinct language, then the same translation is delivered to all players with that language—fewer calls and lower latency.
 - **All game languages**: Uses engine language codes from `WidgetManager.GetLanguage` (e.g. en_us, zh_cn, ru_ru, uk_ua). See [Engine language codes](docs/ENGINE_LANGUAGE_CODES.md).
-- **Channel toggles**: Enable/disable translation per channel (global, team, direct) via RTCT.JSON.
+- **Channel toggles**: Enable/disable translation per channel (global, group, faction, vehicle, local, direct) via RTCT.JSON; same as game channel types.
 - **Circuit breaker & rate limit**: Stops requesting after consecutive failures; per-sender rate limit to prevent abuse.
 - **Fallback on failure**: On timeout, parse error, or API down, players receive the original message; configurable retries for transient errors.
 - **Cache**: Same source + language pair is cached; optional persistence across restarts.
@@ -92,7 +92,10 @@ Config file is `RTCT.JSON` on the **server** (in the engine profile). Clients do
 | **MaxRetryCount** | int | `1` | 可重试错误的最大重试次数。 | Max retries for transient errors. |
 | **HeartbeatIntervalMs** | int | `10000` | 心跳间隔（毫秒），0=关闭。 | Heartbeat interval in ms; 0=disabled. |
 | **EnableChannelGlobal** | bool | `true` | 是否对全局频道翻译。 | Translate global channel. |
-| **EnableChannelTeam** | bool | `true` | 是否对队伍频道翻译。 | Translate team channel. |
+| **EnableChannelGroup** | bool | `true` | 是否对小组频道翻译。 | Translate group channel. |
+| **EnableChannelFaction** | bool | `true` | 是否对阵营频道翻译。 | Translate faction channel. |
+| **EnableChannelVehicle** | bool | `true` | 是否对载具频道翻译。 | Translate vehicle channel. |
+| **EnableChannelLocal** | bool | `true` | 是否对本地频道翻译。 | Translate local channel. |
 | **EnableChannelDirect** | bool | `true` | 是否对私聊翻译。 | Translate direct messages. |
 | **CircuitBreakerFailureThreshold** | int | `5` | 连续失败多少次后打开熔断器。 | Failures before opening circuit breaker. |
 | **CircuitBreakerOpenRequestCount** | int | `20` | 熔断期间快速拒绝的请求次数。 | Requests to reject while breaker is open. |
@@ -113,12 +116,14 @@ Config file is `RTCT.JSON` on the **server** (in the engine profile). Clients do
 - 玩家**无需手动设置**：客户端会将自己的 UI 语言上报给服务端，服务端按该语言翻译并下发。
 - 每条消息玩家会先看到**原文**（游戏原生广播），再看到一条带 `[T]` 前缀的**译文**（RTT 下发）。
 - 管理员发送者会额外收到一条「原文 | 中文 | EN | RU」的汇总行（仅自己可见）。
+- **非英文输入说明**：游戏内聊天输入框由引擎控制，当前**无法在本模组中切换为中文等输入法**。可先用系统剪贴板粘贴中文等文字到聊天框再发送；或搭配工坊模组（如 [UTF-8 chat on](https://reforger.armaplatform.com/workshop/5EDF4DB9362BF543)）以改善部分非拉丁字符输入。若需游戏内直接使用输入法，需引擎或 UI 层支持，可向官方反馈。
 
 **English**
 
 - **No setup required**: The client reports its UI language to the server; the server translates and sends accordingly.
 - Each message appears first as the **original** (game broadcast), then as a **translation** with a `[T]` prefix (from RTT).
 - If the sender is an admin, they also get one line with original + Chinese + EN + RU (visible only to them).
+- **Non‑English input**: The in-game chat input is controlled by the engine; this mod **cannot enable IME or switch to Chinese/other input methods**. You can paste text from the system clipboard into the chat box, or use a workshop mod such as [UTF-8 chat on](https://reforger.armaplatform.com/workshop/5EDF4DB9362BF543) to improve typing of some non-Latin characters. Full IME support would require engine or UI changes; consider requesting it from the game developers.
 
 ### 管理员命令 / Admin commands (#rtt)
 
@@ -135,7 +140,7 @@ These commands are for the server or players with admin rights (typed in chat). 
 | `#rtt translation on` / `off` | 运行时开启或关闭翻译，立即生效。 | Turn translation on/off at runtime. |
 | `#rtt stats` | RPC 发送/成功/丢弃统计及原因。 | RPC sent/delivered/dropped and drop reasons. |
 | `#rtt lang <代码>` | 将当前玩家目标语言设为指定代码。 | Set your target language (e.g. zh_cn, en_us). |
-| `#rtt channel global/team/direct on/off` | 开关指定频道的翻译。 | Enable/disable translation per channel. |
+| `#rtt channel global/group/faction/vehicle/local/direct on/off` | 开关指定频道的翻译（与游戏频道一致）。 | Enable/disable translation per channel. |
 | `#rtt cache clear/clearall/reload` | 清空或重载缓存。 | Clear or reload cache. |
 | `#rtt reload` | 从磁盘重新加载 RTCT.JSON。 | Reload RTCT.JSON from disk. |
 

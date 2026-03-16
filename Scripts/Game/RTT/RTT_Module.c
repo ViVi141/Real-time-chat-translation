@@ -144,7 +144,7 @@ class RTT_Module
 
 		if (argv.Count() == 1)
 		{
-			response = "[RTT] Commands: #rtt status | #rtt stats | #rtt translation <on|off> | #rtt channel <global|team|direct> <on|off> | #rtt cache <clear|clearall|reload> | #rtt reload | #rtt lang <code>";
+			response = "[RTT] Commands: #rtt status | #rtt stats | #rtt translation <on|off> | #rtt channel <global|group|faction|vehicle|local|direct> <on|off> | #rtt cache <clear|clearall|reload> | #rtt reload | #rtt lang <code>";
 			return true;
 		}
 
@@ -231,7 +231,7 @@ class RTT_Module
 		{
 			if (argv.Count() < RTT_EChannelArgs.RTCHA_END)
 			{
-				response = "[RTT] Usage: #rtt channel <global|team|direct> <on|off>";
+				response = "[RTT] Usage: #rtt channel <global|group|faction|vehicle|local|direct> <on|off>";
 				return true;
 			}
 
@@ -240,9 +240,12 @@ class RTT_Module
 			channelName.ToLower();
 			switchToken.ToLower();
 
-			if (channelName != "global" && channelName != "team" && channelName != "direct")
+			if (channelName == "team")
+				channelName = "group";
+
+			if (channelName != "global" && channelName != "group" && channelName != "faction" && channelName != "vehicle" && channelName != "local" && channelName != "direct")
 			{
-				response = "[RTT] Invalid channel. Use global/team/direct.";
+				response = "[RTT] Invalid channel. Use global/group/faction/vehicle/local/direct.";
 				return true;
 			}
 

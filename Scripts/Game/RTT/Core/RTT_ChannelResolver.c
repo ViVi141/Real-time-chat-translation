@@ -1,9 +1,9 @@
-//! Resolves engine channelId to policy name using game API (GetChannelName) so channel
-//! identification matches the game instead of hardcoded 0/1/2.
+//! Resolves engine channelId to policy name using game API (GetChannelName).
+//! Policy names match the game: global, group, faction, vehicle, local, direct.
 
 class RTT_ChannelResolver
 {
-	//! Returns "global", "team", "direct", or "unknown" for use in config/IsChannelEnabled.
+	//! Returns "global", "group", "faction", "vehicle", "local", "direct", or "global" as fallback.
 	static string GetChannelPolicyName(int channelId)
 	{
 		string gameName = GetGameChannelName(channelId);
@@ -15,12 +15,18 @@ class RTT_ChannelResolver
 
 		if (lower.IndexOf("global") >= 0)
 			return "global";
-		if (lower.IndexOf("team") >= 0 || lower.IndexOf("side") >= 0 || lower.IndexOf("group") >= 0)
-			return "team";
+		if (lower.IndexOf("group") >= 0)
+			return "group";
+		if (lower.IndexOf("faction") >= 0 || lower.IndexOf("side") >= 0)
+			return "faction";
+		if (lower.IndexOf("vehicle") >= 0)
+			return "vehicle";
+		if (lower.IndexOf("local") >= 0)
+			return "local";
 		if (lower.IndexOf("direct") >= 0 || lower.IndexOf("whisper") >= 0 || lower.IndexOf("private") >= 0)
 			return "direct";
 
-		return "unknown";
+		return "global";
 	}
 
 	//! Returns a display name for logging (game name or fallback).
@@ -48,9 +54,9 @@ class RTT_ChannelResolver
 		if (channelId == RTT_MESSAGE_CHANNEL_GLOBAL)
 			return "global";
 		if (channelId == RTT_MESSAGE_CHANNEL_TEAM)
-			return "team";
+			return "group";
 		if (channelId == RTT_MESSAGE_CHANNEL_DIRECT)
 			return "direct";
-		return "unknown";
+		return "global";
 	}
 }

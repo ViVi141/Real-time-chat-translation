@@ -10,7 +10,7 @@ class RTT_AdminMultiLangReadyImpl : RTT_AdminMultiLangReady
 	override void OnReady(string recipientId, string senderId, string senderName, string messageId, RTT_TranslationResult result)
 	{
 		if (m_Integration)
-			m_Integration.PresentToClient(recipientId, senderId, senderName, messageId, result);
+			m_Integration.PresentToClient(recipientId, senderId, senderName, messageId, result, RTT_MESSAGE_CHANNEL_GLOBAL);
 	}
 }
 
@@ -59,11 +59,11 @@ class RTT_ChatIntegration
 		for (int i = 0; i < deliveries.Count(); i++)
 		{
 			RTT_ClientDelivery delivery = deliveries[i];
-			PresentToClient(delivery.RecipientPlayerId, envelope.SenderId, envelope.SenderName, delivery.Result.MessageId, delivery.Result);
+			PresentToClient(delivery.RecipientPlayerId, envelope.SenderId, envelope.SenderName, delivery.Result.MessageId, delivery.Result, envelope.Channel);
 		}
 	}
 
-	void PresentToClient(string playerId, string senderId, string senderName, string messageId, RTT_TranslationResult result)
+	void PresentToClient(string playerId, string senderId, string senderName, string messageId, RTT_TranslationResult result, int channelId)
 	{
 		bool showOriginal = false;
 		string line = RTT_ClientPresentation.BuildDisplayLine(senderName, result, showOriginal);
@@ -89,15 +89,15 @@ class RTT_ChatIntegration
 				return;
 			}
 
-			gameMode.RTT_SendTranslatedChatRpc(playerId, senderId, senderName, messageId, line);
+			gameMode.RTT_SendTranslatedChatRpc(playerId, senderId, senderName, messageId, line, channelId);
 			return;
 		}
 
 		string dropReason;
-		TryInjectLocalTranslatedMessage(playerId, senderId, senderName, messageId, line, dropReason);
+		TryInjectLocalTranslatedMessage(playerId, senderId, senderName, messageId, line, dropReason, channelId);
 	}
 
-	static bool TryInjectLocalTranslatedMessage(string recipientPlayerId, string senderId, string senderName, string messageId, string line, out string dropReason)
+	static bool TryInjectLocalTranslatedMessage(string recipientPlayerId, string senderId, string senderName, string messageId, string line, out string dropReason, int channelId)
 	{
 		dropReason = "";
 
@@ -138,13 +138,13 @@ class RTT_ChatIntegration
 			return false;
 		}
 
-		manager.OnNewMessageGeneral(line, RTT_MESSAGE_CHANNEL_GLOBAL, senderIdInt);
+		manager.OnNewMessageGeneral(line, channelId, senderIdInt);
 		return true;
 	}
 
-	static void InjectLocalTranslatedMessage(string recipientPlayerId, string senderId, string senderName, string messageId, string line)
+	static void InjectLocalTranslatedMessage(string recipientPlayerId, string senderId, string senderName, string messageId, string line, int channelId)
 	{
 		string reason;
-		TryInjectLocalTranslatedMessage(recipientPlayerId, senderId, senderName, messageId, line, reason);
+		TryInjectLocalTranslatedMessage(recipientPlayerId, senderId, senderName, messageId, line, reason, channelId);
 	}
 }

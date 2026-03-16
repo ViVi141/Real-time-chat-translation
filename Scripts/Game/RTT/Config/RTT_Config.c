@@ -22,7 +22,10 @@ class RTT_Config
 	bool EnableTranslation = true;
 	int HeartbeatIntervalMs = 10000;
 	bool EnableChannelGlobal = true;
-	bool EnableChannelTeam = true;
+	bool EnableChannelGroup = true;
+	bool EnableChannelFaction = true;
+	bool EnableChannelVehicle = true;
+	bool EnableChannelLocal = true;
 	bool EnableChannelDirect = true;
 	bool EnablePersistentTranslationCache = true;
 	bool EnableAutoReload = true;
@@ -118,8 +121,16 @@ class RTT_Config
 		if (TryGetBool(lines, "EnableTranslation", boolValue)) EnableTranslation = boolValue;
 		if (TryGetInt(lines, "HeartbeatIntervalMs", intValue)) HeartbeatIntervalMs = intValue;
 		if (TryGetBool(lines, "EnableChannelGlobal", boolValue)) EnableChannelGlobal = boolValue;
-		if (TryGetBool(lines, "EnableChannelTeam", boolValue)) EnableChannelTeam = boolValue;
+		if (TryGetBool(lines, "EnableChannelGroup", boolValue)) EnableChannelGroup = boolValue;
+		if (TryGetBool(lines, "EnableChannelFaction", boolValue)) EnableChannelFaction = boolValue;
+		if (TryGetBool(lines, "EnableChannelVehicle", boolValue)) EnableChannelVehicle = boolValue;
+		if (TryGetBool(lines, "EnableChannelLocal", boolValue)) EnableChannelLocal = boolValue;
 		if (TryGetBool(lines, "EnableChannelDirect", boolValue)) EnableChannelDirect = boolValue;
+		if (TryGetBool(lines, "EnableChannelTeam", boolValue))
+		{
+			EnableChannelGroup = boolValue;
+			EnableChannelFaction = boolValue;
+		}
 		if (TryGetBool(lines, "EnablePersistentTranslationCache", boolValue)) EnablePersistentTranslationCache = boolValue;
 		if (TryGetBool(lines, "EnableAutoReload", boolValue)) EnableAutoReload = boolValue;
 		if (TryGetInt(lines, "ConfigReloadIntervalMs", intValue)) ConfigReloadIntervalMs = intValue;
@@ -156,7 +167,10 @@ class RTT_Config
 		outLines.Insert("  \"EnableTranslation\": " + BoolToJson(EnableTranslation) + ",");
 		outLines.Insert("  \"HeartbeatIntervalMs\": " + HeartbeatIntervalMs.ToString() + ",");
 		outLines.Insert("  \"EnableChannelGlobal\": " + BoolToJson(EnableChannelGlobal) + ",");
-		outLines.Insert("  \"EnableChannelTeam\": " + BoolToJson(EnableChannelTeam) + ",");
+		outLines.Insert("  \"EnableChannelGroup\": " + BoolToJson(EnableChannelGroup) + ",");
+		outLines.Insert("  \"EnableChannelFaction\": " + BoolToJson(EnableChannelFaction) + ",");
+		outLines.Insert("  \"EnableChannelVehicle\": " + BoolToJson(EnableChannelVehicle) + ",");
+		outLines.Insert("  \"EnableChannelLocal\": " + BoolToJson(EnableChannelLocal) + ",");
 		outLines.Insert("  \"EnableChannelDirect\": " + BoolToJson(EnableChannelDirect) + ",");
 		outLines.Insert("  \"EnablePersistentTranslationCache\": " + BoolToJson(EnablePersistentTranslationCache) + ",");
 		outLines.Insert("  \"EnableAutoReload\": " + BoolToJson(EnableAutoReload) + ",");
