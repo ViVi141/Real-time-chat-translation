@@ -52,3 +52,10 @@ class RTT_ClientDelivery
 	string RecipientPlayerId;
 	ref RTT_TranslationResult Result;
 }
+
+class RTT_AdminMultiLangReady
+{
+	void OnReady(string recipientId, string senderId, string senderName, string messageId, RTT_TranslationResult result)
+	{
+	}
+}

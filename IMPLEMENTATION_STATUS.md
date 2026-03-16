@@ -27,19 +27,18 @@ Implemented modules:
 - Channel-level translation policy toggles are now configurable (global/team/direct).
 - Translation cache persistence toggles are now implemented (load on startup, save on successful updates).
 
-## What is still TODO
+## What is still TODO (updated)
 
-1. Replace RTT_TranslationProvider.Translate with real HTTP calls to your OpenAI-compatible endpoint.
-1.1 Replace RTT_TranslationTransport.TranslateWithOpenAI with real HTTP POST and response parse.
-1.2 Implement RTT_HttpSender.PostJson using the actual Enfusion HTTP API in your target game build. (Done with RestApi/RestContext/POST_now baseline)
-2. Bind RTT_ChatIntegration.OnChatMessageReceived to actual Arma Reforger chat event APIs.
-3. Harden RPC delivery with stronger authority checks and optional acknowledgment metrics.
-4. Improve timeout realism and non-blocking request flow (retry/circuit-breaker baseline is implemented).
-5. Add cache pruning/compaction policy for long-running servers (baseline persistence is implemented).
-6. Add richer metrics/ACL for admin controls and runtime command interface (baseline /rtt commands are implemented).
+1. ~~Replace RTT_TranslationProvider.Translate with real HTTP calls~~ — **Done.** Transport uses RTT_HttpSender.PostJson (RestApi/RestContext POST_now), TranslateWithOpenAI parses status and RTT_OpenAIProtocol.TryExtractChatContent.
+2. ~~Bind RTT_ChatIntegration.OnChatMessageReceived to actual Arma Reforger chat event APIs~~ — **Done.** Wired via modded SCR_ChatComponent (OnNewMessage / OnNewPrivateMessage) in RTT_ChatComponentHook.
+3. ~~Harden RPC delivery with stronger authority checks and optional acknowledgment metrics~~ — **Done.** RpcDo runs only on clients (server returns); only recipient client counts delivered/dropped; optional client→server ack RPC for server-side stats.
+4. Improve timeout realism and non-blocking request flow (retry/circuit-breaker baseline is implemented). — Deferred: would require request queue and per-tick processing.
+5. ~~Add cache pruning/compaction policy for long-running servers~~ — **Done.** PruneExpired(nowMs) evicts expired entries; Put() prunes when at capacity.
+6. ~~Add richer metrics/ACL for admin controls and runtime command interface~~ — **Done.** /rtt stats (sent/delivered/dropped + drop reasons); admin-only via SCR_PlayerListedAdminManagerComponent.
 
 Implemented now (baseline):
 - /rtt status
+- /rtt stats (RPC sent/delivered/dropped + drop reasons; server-side via ack RPC)
 - /rtt reload
 - /rtt lang <code>
 - /rtt channel <global|team|direct> <on|off>
@@ -50,7 +49,7 @@ Implemented now (baseline):
 
 ## Suggested next coding step
 
-Implement provider networking first, then connect one real chat callback and one client display callback for end-to-end verification.
+End-to-end is wired. Optional: add async translation queue (non-blocking POST) if high chat volume causes frame hitches.
 
 ## Runtime config switches (RTCT.JSON)
 
@@ -61,6 +60,10 @@ Implement provider networking first, then connect one real chat callback and one
 - CircuitBreakerOpenRequestCount: number of subsequent requests to fast-fail while breaker is open.
 - EnableChannelGlobal / EnableChannelTeam / EnableChannelDirect: enable or disable translation by channel type.
 - EnablePersistentTranslationCache: load/save translation cache under profile for restart continuity.
+- RTTAdminPlayerIds: comma-separated player IDs that can use /rtt admin commands (optional; overrides game admin list when set).
+- RTTAdminUids: comma-separated backend UIDs for RTT admin (optional). If either list is set, RTT checks it first, then falls back to SCR_PlayerListedAdminManagerComponent. Admin result is cached per player (invalidated on disconnect and config reload).
+- Admin detection also includes #Login-granted admins via PlayerManager.HasPlayerRole(playerId, EPlayerRole.ADMINISTRATOR) or EPlayerRole.SESSION_ADMINISTRATOR.
+- When the message sender is an admin, that admin receives a single line with original + Chinese + English + Russian translations (only visible to that sending admin).
 
 ## Server fanout behavior
 

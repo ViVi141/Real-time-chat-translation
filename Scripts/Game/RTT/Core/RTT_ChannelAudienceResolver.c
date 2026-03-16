@@ -20,7 +20,7 @@ class RTT_ChannelAudienceResolver
 
 	protected bool IsRecipientForChannel(RTT_ChatEnvelope envelope, string candidatePlayerId)
 	{
-		if (envelope.Channel != RTT_MESSAGE_CHANNEL_DIRECT)
+		if (RTT_ChannelResolver.GetChannelPolicyName(envelope.Channel) != "direct")
 			return true;
 
 		if (candidatePlayerId == envelope.SenderId)

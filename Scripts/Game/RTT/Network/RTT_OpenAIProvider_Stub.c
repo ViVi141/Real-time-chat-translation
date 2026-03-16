@@ -1,3 +1,36 @@
+class RTT_OpenAIProviderCallbackWrapper : RTT_TranslationCallback
+{
+	protected ref RTT_OpenAIProvider_Stub m_Provider;
+	protected ref RTT_TranslationCallback m_Inner;
+
+	void RTT_OpenAIProviderCallbackWrapper(RTT_OpenAIProvider_Stub provider, RTT_TranslationCallback inner)
+	{
+		m_Provider = provider;
+		m_Inner = inner;
+	}
+
+	override void OnSuccess(RTT_TranslationResult result)
+	{
+		if (m_Provider)
+			m_Provider.NotifyTranslationComplete(result);
+		if (m_Inner)
+			m_Inner.OnSuccess(result);
+	}
+
+	override void OnFailure(string errorCode, string message)
+	{
+		if (m_Inner)
+		{
+			RTT_TranslationResult result = new RTT_TranslationResult();
+			result.TranslatedText = "";
+			result.State = RTT_TRANSLATION_STATE_FAILED;
+			result.ErrorCode = errorCode;
+			result.ErrorMessage = message;
+			m_Inner.OnSuccess(result);
+		}
+	}
+}
+
 class RTT_OpenAIProvider_Stub : RTT_TranslationProvider
 {
 	protected static int s_ConsecutiveFailures;
@@ -20,6 +53,7 @@ class RTT_OpenAIProvider_Stub : RTT_TranslationProvider
 		if (s_CircuitOpenRemaining > 0)
 		{
 			s_CircuitOpenRemaining = s_CircuitOpenRemaining - 1;
+			Print(string.Format("[RTT] uid=%1 state=circuit_open", request.MessageId));
 			RTT_TranslationResult blocked = new RTT_TranslationResult();
 			blocked.MessageId = request.MessageId;
 			blocked.OriginalText = request.SourceText;
@@ -37,63 +71,36 @@ class RTT_OpenAIProvider_Stub : RTT_TranslationProvider
 		string prompt = RTT_OpenAIProtocol.BuildPrompt(request.SourceText, request.SourceLanguage, request.TargetLanguage);
 		string payload = RTT_OpenAIProtocol.BuildChatCompletionsPayload(m_Config.OpenAIModel, prompt);
 
-		RTT_TranslationResult result = new RTT_TranslationResult();
-		result.MessageId = request.MessageId;
-		result.OriginalText = request.SourceText;
-		result.SourceLanguage = request.SourceLanguage;
-		result.TargetLanguage = request.TargetLanguage;
-		result.CompletedAtMs = 0;
+		Print(string.Format("[RTT] uid=%1 state=requesting provider", request.MessageId));
 
-		int attempts = m_Config.MaxRetryCount + 1;
-		string lastCode = "TRANSPORT_NOT_WIRED";
-		string lastMessage = "No attempts executed";
+		RTT_OpenAIProviderCallbackWrapper wrapper = new RTT_OpenAIProviderCallbackWrapper(this, callback);
+		m_Transport.TranslateWithOpenAI(
+			m_Config.OpenAIBaseUrl,
+			m_Config.OpenAIApiKey,
+			m_Config.OpenAIModel,
+			payload,
+			m_Config.RequestTimeoutMs,
+			request,
+			wrapper,
+			m_Config.UseProxyGateway,
+			m_Config.ProxyTranslatePath,
+			m_Config.SendAuthorizationHeader
+		);
+	}
 
-		for (int i = 0; i < attempts; i++)
-		{
-			RTT_TransportResponse response = new RTT_TransportResponse();
-			m_Transport.TranslateWithOpenAI(
-				m_Config.OpenAIBaseUrl,
-				m_Config.OpenAIApiKey,
-				m_Config.OpenAIModel,
-				payload,
-				m_Config.RequestTimeoutMs,
-				response,
-				m_Config.UseProxyGateway,
-				m_Config.ProxyTranslatePath,
-				m_Config.SendAuthorizationHeader
-			);
-
-			if (response.Success)
-			{
-				s_ConsecutiveFailures = 0;
-				result.TranslatedText = response.TranslatedText;
-				result.State = RTT_TRANSLATION_STATE_TRANSLATED;
-				result.ErrorCode = "";
-				result.ErrorMessage = "";
-				callback.OnSuccess(result);
-				return;
-			}
-
-			lastCode = response.ErrorCode;
-			lastMessage = response.ErrorMessage;
-
-			if (!IsRetryableError(lastCode))
-				break;
-		}
-
-		s_ConsecutiveFailures = s_ConsecutiveFailures + 1;
-		if (s_ConsecutiveFailures >= m_Config.CircuitBreakerFailureThreshold)
-		{
-			s_CircuitOpenRemaining = m_Config.CircuitBreakerOpenRequestCount;
+	void NotifyTranslationComplete(RTT_TranslationResult result)
+	{
+		if (result.State == RTT_TRANSLATION_STATE_TRANSLATED)
 			s_ConsecutiveFailures = 0;
+		else
+		{
+			s_ConsecutiveFailures = s_ConsecutiveFailures + 1;
+			if (s_ConsecutiveFailures >= m_Config.CircuitBreakerFailureThreshold)
+			{
+				s_CircuitOpenRemaining = m_Config.CircuitBreakerOpenRequestCount;
+				s_ConsecutiveFailures = 0;
+			}
 		}
-
-		result.TranslatedText = request.SourceText;
-		result.State = RTT_TRANSLATION_STATE_FAILED;
-		result.ErrorCode = lastCode;
-		result.ErrorMessage = lastMessage + " | payload=" + payload;
-
-		callback.OnSuccess(result);
 	}
 
 	protected bool IsRetryableError(string errorCode)

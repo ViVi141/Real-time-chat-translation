@@ -9,6 +9,9 @@ class RTT_Module
 	protected ref array<string> m_PlayerUids;
 	protected ref array<string> m_UidLanguageKeys;
 	protected ref array<string> m_UidLanguageValues;
+	protected ref array<string> m_AdminCachePlayerIds;
+	protected ref array<int> m_AdminCacheIsAdmin;
+	protected static const int RTT_ADMIN_CACHE_MAX = 64;
 
 	static RTT_Module GetInstance()
 	{
@@ -28,6 +31,8 @@ class RTT_Module
 		m_PlayerUids = new array<string>();
 		m_UidLanguageKeys = new array<string>();
 		m_UidLanguageValues = new array<string>();
+		m_AdminCachePlayerIds = new array<string>();
+		m_AdminCacheIsAdmin = new array<int>();
 		StartConfigWatcher();
 	}
 
@@ -72,19 +77,21 @@ class RTT_Module
 		string playerIdStr = playerId.ToString();
 		m_Orchestrator.RemovePlayerPreference(playerIdStr);
 		RemovePlayerMapping(playerIdStr);
+		ClearAdminCacheForPlayer(playerIdStr);
 		Print("[RTT] Player disconnected: id=" + playerIdStr);
 	}
 
-	void HandleIncomingChat(RTT_ChatEnvelope envelope, int nowMs, out array<ref RTT_ClientDelivery> deliveries)
+	void HandleIncomingChat(RTT_ChatEnvelope envelope, int nowMs, out array<ref RTT_ClientDelivery> deliveries, RTT_AdminMultiLangReady onAdminMultiLangReady = null)
 	{
-		m_Orchestrator.ProcessIncomingChat(envelope, nowMs, deliveries);
+		bool isSenderAdmin = IsPlayerAdmin(envelope.SenderId);
+		m_Orchestrator.ProcessIncomingChat(envelope, nowMs, deliveries, isSenderAdmin, onAdminMultiLangReady, onAdminMultiLangReady);
 	}
 
 	bool HandleRuntimeCommand(string issuerPlayerId, string rawMessage, out string response)
 	{
 		response = "";
 		array<string> tokens = {};
-		rawMessage.Split(" ", tokens);
+		rawMessage.Split(" ", tokens, true);
 		NormalizeTokens(tokens);
 		if (tokens.Count() == 0)
 			return false;
@@ -96,7 +103,7 @@ class RTT_Module
 
 		if (tokens.Count() == 1)
 		{
-			response = "[RTT] Commands: /rtt status | /rtt channel <global|team|direct> <on|off> | /rtt cache <clear|clearall|reload> | /rtt reload | /rtt lang <code>";
+			response = "[RTT] Commands: /rtt status | /rtt stats | /rtt channel <global|team|direct> <on|off> | /rtt cache <clear|clearall|reload> | /rtt reload | /rtt lang <code>";
 			return true;
 		}
 
@@ -106,6 +113,19 @@ class RTT_Module
 		if (action == "status")
 		{
 			response = "[RTT] model=" + m_Config.OpenAIModel + ", cache=" + m_Orchestrator.GetCacheEntryCount().ToString() + ", channels=" + m_Orchestrator.GetChannelPolicySummary();
+			return true;
+		}
+
+		if (action == "stats")
+		{
+			int sent = SCR_BaseGameMode.RTT_GetRpcSent();
+			int delivered = SCR_BaseGameMode.RTT_GetRpcDelivered();
+			int dropped = SCR_BaseGameMode.RTT_GetRpcDropped();
+			string reasons = SCR_BaseGameMode.RTT_GetDropReasonSummary();
+			response = "[RTT] RPC sent=" + sent.ToString() + " delivered=" + delivered.ToString() + " dropped=" + dropped.ToString();
+			if (reasons != "")
+				response = response + " | drop_reasons: " + reasons;
+
 			return true;
 		}
 
@@ -213,11 +233,101 @@ class RTT_Module
 		if (playerIdInt <= 0)
 			return false;
 
-		SCR_PlayerListedAdminManagerComponent manager = SCR_PlayerListedAdminManagerComponent.GetInstance();
+		if (m_Config.IsPlayerInRTTAdminList(playerId))
+			return true;
+
+		string uid = GetUidByPlayerId(playerId);
+		if (uid != "" && m_Config.IsUidInRTTAdminList(uid))
+			return true;
+
+		int cached = GetCachedAdmin(playerId);
+		if (cached >= 0)
+			return (cached == 1);
+
+		PlayerManager playerManager = GetGame().GetPlayerManager();
+		if (playerManager)
+		{
+			if (playerManager.HasPlayerRole(playerIdInt, EPlayerRole.ADMINISTRATOR) || playerManager.HasPlayerRole(playerIdInt, EPlayerRole.SESSION_ADMINISTRATOR))
+			{
+				SetCachedAdmin(playerId, true);
+				return true;
+			}
+		}
+
+		SCR_PlayerListedAdminManagerComponent manager = GetAdminManager();
 		if (!manager)
 			return false;
 
-		return manager.IsPlayerOnAdminList(playerIdInt);
+		bool isAdmin = manager.IsPlayerOnAdminList(playerIdInt);
+		SetCachedAdmin(playerId, isAdmin);
+		return isAdmin;
+	}
+
+	protected SCR_PlayerListedAdminManagerComponent GetAdminManager()
+	{
+		return SCR_PlayerListedAdminManagerComponent.GetInstance();
+	}
+
+	protected int GetCachedAdmin(string playerId)
+	{
+		if (!m_AdminCachePlayerIds)
+			return -1;
+
+		int idx = m_AdminCachePlayerIds.Find(playerId);
+		if (idx < 0)
+			return -1;
+
+		return m_AdminCacheIsAdmin[idx];
+	}
+
+	protected void SetCachedAdmin(string playerId, bool isAdmin)
+	{
+		if (!m_AdminCachePlayerIds)
+			return;
+
+		int idx = m_AdminCachePlayerIds.Find(playerId);
+		if (idx >= 0)
+		{
+			int v = 0;
+			if (isAdmin)
+				v = 1;
+			m_AdminCacheIsAdmin[idx] = v;
+			return;
+		}
+
+		if (m_AdminCachePlayerIds.Count() >= RTT_ADMIN_CACHE_MAX)
+		{
+			m_AdminCachePlayerIds.RemoveOrdered(0);
+			m_AdminCacheIsAdmin.RemoveOrdered(0);
+		}
+
+		int v = 0;
+		if (isAdmin)
+			v = 1;
+		m_AdminCachePlayerIds.Insert(playerId);
+		m_AdminCacheIsAdmin.Insert(v);
+	}
+
+	protected void ClearAdminCacheForPlayer(string playerId)
+	{
+		if (!m_AdminCachePlayerIds)
+			return;
+
+		int idx = m_AdminCachePlayerIds.Find(playerId);
+		if (idx < 0)
+			return;
+
+		m_AdminCachePlayerIds.RemoveOrdered(idx);
+		m_AdminCacheIsAdmin.RemoveOrdered(idx);
+	}
+
+	protected void ClearAdminCache()
+	{
+		if (m_AdminCachePlayerIds)
+			m_AdminCachePlayerIds.Clear();
+
+		if (m_AdminCacheIsAdmin)
+			m_AdminCacheIsAdmin.Clear();
 	}
 
 	string GetDefaultTargetLanguage()
@@ -318,6 +428,7 @@ class RTT_Module
 
 		m_Config.LoadFromProfile();
 		m_LastConfigHash = m_Config.GetProfileHash();
+		ClearAdminCache();
 
 		Print("[RTT] Config hot reloaded. Model: " + oldModel + " -> " + m_Config.OpenAIModel + ", BaseUrl: " + oldBaseUrl + " -> " + m_Config.OpenAIBaseUrl);
 	}

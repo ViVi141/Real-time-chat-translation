@@ -18,12 +18,51 @@ class RTT_Config
 	bool SendAuthorizationHeader = true;
 	int CircuitBreakerFailureThreshold = 5;
 	int CircuitBreakerOpenRequestCount = 20;
+	int MaxSourceLength = 500;
 	bool EnableChannelGlobal = true;
 	bool EnableChannelTeam = true;
 	bool EnableChannelDirect = true;
 	bool EnablePersistentTranslationCache = true;
 	bool EnableAutoReload = true;
 	int ConfigReloadIntervalMs = 3000;
+	string RTTAdminPlayerIds = "";
+	string RTTAdminUids = "";
+
+	bool IsPlayerInRTTAdminList(string playerId)
+	{
+		if (RTTAdminPlayerIds == "")
+			return false;
+
+		array<string> parts = {};
+		RTTAdminPlayerIds.Split(",", parts, true);
+		for (int i = 0; i < parts.Count(); i++)
+		{
+			string part = parts[i];
+			part = part.Trim();
+			if (part == playerId)
+				return true;
+		}
+
+		return false;
+	}
+
+	bool IsUidInRTTAdminList(string uid)
+	{
+		if (RTTAdminUids == "" || uid == "")
+			return false;
+
+		array<string> parts = {};
+		RTTAdminUids.Split(",", parts, true);
+		for (int i = 0; i < parts.Count(); i++)
+		{
+			string part = parts[i];
+			part = part.Trim();
+			if (part == uid)
+				return true;
+		}
+
+		return false;
+	}
 
 	void LoadFromProfile()
 	{
@@ -73,12 +112,15 @@ class RTT_Config
 		if (TryGetBool(lines, "SendAuthorizationHeader", boolValue)) SendAuthorizationHeader = boolValue;
 		if (TryGetInt(lines, "CircuitBreakerFailureThreshold", intValue)) CircuitBreakerFailureThreshold = intValue;
 		if (TryGetInt(lines, "CircuitBreakerOpenRequestCount", intValue)) CircuitBreakerOpenRequestCount = intValue;
+		if (TryGetInt(lines, "MaxSourceLength", intValue)) MaxSourceLength = intValue;
 		if (TryGetBool(lines, "EnableChannelGlobal", boolValue)) EnableChannelGlobal = boolValue;
 		if (TryGetBool(lines, "EnableChannelTeam", boolValue)) EnableChannelTeam = boolValue;
 		if (TryGetBool(lines, "EnableChannelDirect", boolValue)) EnableChannelDirect = boolValue;
 		if (TryGetBool(lines, "EnablePersistentTranslationCache", boolValue)) EnablePersistentTranslationCache = boolValue;
 		if (TryGetBool(lines, "EnableAutoReload", boolValue)) EnableAutoReload = boolValue;
 		if (TryGetInt(lines, "ConfigReloadIntervalMs", intValue)) ConfigReloadIntervalMs = intValue;
+		if (TryGetString(lines, "RTTAdminPlayerIds", stringValue)) RTTAdminPlayerIds = stringValue;
+		if (TryGetString(lines, "RTTAdminUids", stringValue)) RTTAdminUids = stringValue;
 
 		Print("[RTT] Config loaded from: " + PROFILE_CONFIG_PATH);
 	}
@@ -106,12 +148,15 @@ class RTT_Config
 		outLines.Insert("  \"SendAuthorizationHeader\": " + BoolToJson(SendAuthorizationHeader) + ",");
 		outLines.Insert("  \"CircuitBreakerFailureThreshold\": " + CircuitBreakerFailureThreshold.ToString() + ",");
 		outLines.Insert("  \"CircuitBreakerOpenRequestCount\": " + CircuitBreakerOpenRequestCount.ToString() + ",");
+		outLines.Insert("  \"MaxSourceLength\": " + MaxSourceLength.ToString() + ",");
 		outLines.Insert("  \"EnableChannelGlobal\": " + BoolToJson(EnableChannelGlobal) + ",");
 		outLines.Insert("  \"EnableChannelTeam\": " + BoolToJson(EnableChannelTeam) + ",");
 		outLines.Insert("  \"EnableChannelDirect\": " + BoolToJson(EnableChannelDirect) + ",");
 		outLines.Insert("  \"EnablePersistentTranslationCache\": " + BoolToJson(EnablePersistentTranslationCache) + ",");
 		outLines.Insert("  \"EnableAutoReload\": " + BoolToJson(EnableAutoReload) + ",");
-		outLines.Insert("  \"ConfigReloadIntervalMs\": " + ConfigReloadIntervalMs.ToString());
+		outLines.Insert("  \"ConfigReloadIntervalMs\": " + ConfigReloadIntervalMs.ToString() + ",");
+		outLines.Insert("  \"RTTAdminPlayerIds\": \"" + RTTAdminPlayerIds + "\",");
+		outLines.Insert("  \"RTTAdminUids\": \"" + RTTAdminUids + "\"");
 		outLines.Insert("}");
 
 		FileHandle fh = FileIO.OpenFile(PROFILE_CONFIG_PATH, FileMode.WRITE);

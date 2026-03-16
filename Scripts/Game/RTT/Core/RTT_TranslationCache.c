@@ -40,8 +40,21 @@ class RTT_TranslationCache
 		return false;
 	}
 
+	void PruneExpired(int nowMs)
+	{
+		for (int i = m_Entries.Count() - 1; i >= 0; i--)
+		{
+			RTT_CacheEntry entry = m_Entries[i];
+			if (entry.ExpiresAtMs > 0 && entry.ExpiresAtMs <= nowMs)
+				m_Entries.RemoveOrdered(i);
+		}
+	}
+
 	void Put(string key, RTT_TranslationResult value, int ttlMs, int nowMs)
 	{
+		if (m_Entries.Count() >= m_Capacity)
+			PruneExpired(nowMs);
+
 		for (int i = 0; i < m_Entries.Count(); i++)
 		{
 			if (m_Entries[i].Key != key)
@@ -52,14 +65,16 @@ class RTT_TranslationCache
 			return;
 		}
 
+		if (m_Entries.Count() >= m_Capacity)
+		{
+			m_Entries.RemoveOrdered(0);
+		}
+
 		RTT_CacheEntry entry = new RTT_CacheEntry();
 		entry.Key = key;
 		entry.Value = value;
 		entry.ExpiresAtMs = nowMs + ttlMs;
 		m_Entries.Insert(entry);
-
-		if (m_Entries.Count() > m_Capacity)
-			m_Entries.RemoveOrdered(0);
 	}
 
 	void LoadFromProfile()
@@ -144,7 +159,7 @@ class RTT_TranslationCache
 	{
 		entry = null;
 		array<string> parts = {};
-		line.Split("\t", parts);
+		line.Split("\t", parts, false);
 		if (parts.Count() < 11)
 			return false;
 
@@ -169,20 +184,22 @@ class RTT_TranslationCache
 	protected string EscapeFlat(string value)
 	{
 		string outStr = value;
-		outStr.Replace("\\", "\\\\");
-		outStr.Replace("\t", "\\t");
-		outStr.Replace("\n", "\\n");
-		outStr.Replace("\r", "\\r");
+		string bs = "\\";
+		outStr.Replace(bs, bs + bs);
+		outStr.Replace("\t", bs + "t");
+		outStr.Replace("\n", bs + "n");
+		outStr.Replace("\r", bs + "r");
 		return outStr;
 	}
 
 	protected string UnescapeFlat(string value)
 	{
 		string outStr = value;
-		outStr.Replace("\\t", "\t");
-		outStr.Replace("\\n", "\n");
-		outStr.Replace("\\r", "\r");
-		outStr.Replace("\\\\", "\\");
+		string bs = "\\";
+		outStr.Replace(bs + "t", "\t");
+		outStr.Replace(bs + "n", "\n");
+		outStr.Replace(bs + "r", "\r");
+		outStr.Replace(bs + bs, bs);
 		return outStr;
 	}
 }

@@ -1,3 +1,19 @@
+class RTT_AdminMultiLangReadyImpl : RTT_AdminMultiLangReady
+{
+	protected ref RTT_ChatIntegration m_Integration;
+
+	void RTT_AdminMultiLangReadyImpl(RTT_ChatIntegration integration)
+	{
+		m_Integration = integration;
+	}
+
+	override void OnReady(string recipientId, string senderId, string senderName, string messageId, RTT_TranslationResult result)
+	{
+		if (m_Integration)
+			m_Integration.PresentToClient(recipientId, senderId, senderName, messageId, result);
+	}
+}
+
 class RTT_ChatIntegration
 {
 	protected ref RTT_Module m_Module;
@@ -9,9 +25,19 @@ class RTT_ChatIntegration
 		m_Module = module;
 	}
 
-	// Wire this from the actual chat event callback in Arma Reforger.
+	protected static string ChannelIdToName(int channel)
+	{
+		return RTT_ChannelResolver.GetChannelDisplayName(channel);
+	}
+
+	// Wired from Arma Reforger chat via modded SCR_ChatComponent (OnNewMessage / OnNewPrivateMessage) in RTT_ChatComponentHook.
 	void OnChatMessageReceived(string messageId, string senderId, string senderName, string text, int channel, int nowMs, string targetPlayerId = "")
 	{
+		string channelName = ChannelIdToName(channel);
+		string ts = SCR_DateTimeHelper.GetDateTimeLocal();
+		Print(string.Format("[RTT] uid=%1 state=received [%2] playerId=%3 name=%4 text=\"%5\" channel=%6 target=%7",
+			messageId, ts, senderId, senderName, text, channelName, targetPlayerId));
+
 		RTT_ChatEnvelope envelope = new RTT_ChatEnvelope();
 		envelope.MessageId = messageId;
 		envelope.SenderId = senderId;
@@ -22,7 +48,8 @@ class RTT_ChatIntegration
 		envelope.TimestampMs = nowMs;
 
 		array<ref RTT_ClientDelivery> deliveries;
-		m_Module.HandleIncomingChat(envelope, nowMs, deliveries);
+		RTT_AdminMultiLangReadyImpl readyCallback = new RTT_AdminMultiLangReadyImpl(this);
+		m_Module.HandleIncomingChat(envelope, nowMs, deliveries, readyCallback);
 
 		for (int i = 0; i < deliveries.Count(); i++)
 		{
@@ -31,10 +58,22 @@ class RTT_ChatIntegration
 		}
 	}
 
-	protected void PresentToClient(string playerId, string senderId, string senderName, string messageId, RTT_TranslationResult result)
+	void PresentToClient(string playerId, string senderId, string senderName, string messageId, RTT_TranslationResult result)
 	{
 		bool showOriginal = false;
 		string line = RTT_ClientPresentation.BuildDisplayLine(senderName, result, showOriginal);
+
+		string stateStr = "delivered";
+		if (result.State == RTT_TRANSLATION_STATE_TRANSLATED)
+			stateStr = "delivered";
+		else if (result.State == RTT_TRANSLATION_STATE_FAILED)
+			stateStr = "delivered_failed";
+		else
+			stateStr = "delivered_original";
+		string logLine = line;
+		if (logLine.Length() > 80)
+			logLine = logLine.Substring(0, 80) + "...";
+		Print(string.Format("[RTT] uid=%1 state=%2 recipient=%3 译文=\"%4\"", messageId, stateStr, playerId, logLine));
 
 		if (Replication.IsServer())
 		{
@@ -94,16 +133,7 @@ class RTT_ChatIntegration
 			return false;
 		}
 
-		array<ref SCR_ChatMessage> messages = manager.GetMessages();
-		if (!messages)
-		{
-			Print("[RTT] Chat messages array unavailable, fallback log: " + line);
-			dropReason = "NO_CHAT_MESSAGES_ARRAY";
-			return false;
-		}
-
-		SCR_ChatMessageGeneral translatedMessage = new SCR_ChatMessageGeneral(line, null, senderIdInt, senderName);
-		messages.Insert(translatedMessage);
+		manager.OnNewMessageGeneral(line, RTT_MESSAGE_CHANNEL_GLOBAL, senderIdInt);
 		return true;
 	}
 

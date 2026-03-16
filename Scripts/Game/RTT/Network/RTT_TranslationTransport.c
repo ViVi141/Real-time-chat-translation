@@ -8,46 +8,26 @@ class RTT_TransportResponse
 
 class RTT_HttpSender
 {
-	bool PostJson(string url, string apiKey, string payload, int timeoutMs, bool sendAuthHeader, out string responseBody, out int statusCode, out string errorText)
+	void PostJsonAsync(string url, string apiKey, string payload, bool sendAuthHeader, RestCallback restCallback)
 	{
-		responseBody = "";
-		statusCode = 0;
-		errorText = "";
-
 		string baseUrl;
 		string requestPath;
 		SplitUrl(url, baseUrl, requestPath);
 
 		RestApi api = GetGame().GetRestApi();
 		if (!api)
-		{
-			errorText = "RestApi unavailable";
-			return false;
-		}
+			return;
 
 		RestContext context = api.GetContext(baseUrl);
 		if (!context)
-		{
-			errorText = "RestContext unavailable for " + baseUrl;
-			return false;
-		}
+			return;
 
-		string headers = "Content-Type: application/json";
+		string headerDef = "Content-Type,application/json";
 		if (sendAuthHeader && apiKey != "")
-			headers = headers + "\nAuthorization: Bearer " + apiKey;
+			headerDef = headerDef + ",Authorization,Bearer " + apiKey;
 
-		context.SetHeaders(headers);
-		responseBody = context.POST_now(requestPath, payload);
-
-		if (responseBody == "")
-		{
-			statusCode = 0;
-			errorText = "Empty response";
-			return false;
-		}
-
-		statusCode = 200;
-		return true;
+		context.SetHeaders(headerDef);
+		context.POST(restCallback, requestPath, payload);
 	}
 
 	protected void SplitUrl(string fullUrl, out string baseUrl, out string requestPath)
@@ -72,9 +52,112 @@ class RTT_HttpSender
 	}
 }
 
+class RTT_TransportRestHolder
+{
+	protected ref RTT_TranslationCallback m_Callback;
+	protected ref RTT_TranslationRequest m_Request;
+	protected ref RTT_TranslationTransport m_Transport;
+	protected ref RestCallback m_RestCallback;
+
+	void RTT_TransportRestHolder(RTT_TranslationCallback callback, RTT_TranslationRequest request, RTT_TranslationTransport transport)
+	{
+		m_Callback = callback;
+		m_Request = request;
+		m_Transport = transport;
+	}
+
+	void SetRestCallback(RestCallback restCallback)
+	{
+		m_RestCallback = restCallback;
+	}
+
+	void OnRestSuccess(RestCallback cb)
+	{
+		string uid = m_Request.MessageId;
+		string responseBody = cb.GetData();
+		string translated;
+		bool parsed = responseBody != "" && RTT_OpenAIProtocol.TryExtractChatContent(responseBody, translated);
+		bool plausible = parsed && RTT_OpenAIProtocol.IsPlausibleTranslation(m_Request.SourceText, translated);
+
+		if (parsed && !plausible)
+			Print(string.Format("[RTT] uid=%1 state=output_rejected (injection?)", uid));
+
+		if (plausible)
+		{
+			string logText = translated;
+			if (logText.Length() > 80)
+				logText = logText.Substring(0, 80) + "...";
+			Print(string.Format("[RTT] uid=%1 state=translated 译文=\"%2\"", uid, logText));
+			RTT_TranslationResult result = new RTT_TranslationResult();
+			result.MessageId = m_Request.MessageId;
+			result.OriginalText = m_Request.SourceText;
+			result.TranslatedText = translated;
+			result.SourceLanguage = m_Request.SourceLanguage;
+			result.TargetLanguage = m_Request.TargetLanguage;
+			result.State = RTT_TRANSLATION_STATE_TRANSLATED;
+			result.CompletedAtMs = 0;
+			if (m_Callback)
+				m_Callback.OnSuccess(result);
+		}
+		else
+		{
+			if (!parsed)
+				Print(string.Format("[RTT] uid=%1 state=parse_failed bodyLen=%2", uid, responseBody.Length()));
+			RTT_TranslationResult result = new RTT_TranslationResult();
+			result.MessageId = m_Request.MessageId;
+			result.OriginalText = m_Request.SourceText;
+			result.TranslatedText = m_Request.SourceText;
+			result.SourceLanguage = m_Request.SourceLanguage;
+			result.TargetLanguage = m_Request.TargetLanguage;
+			result.State = RTT_TRANSLATION_STATE_FAILED;
+			result.ErrorCode = "OPENAI_PARSE_FAILED";
+			if (parsed && !plausible)
+				result.ErrorCode = "OUTPUT_REJECTED";
+			result.ErrorMessage = responseBody;
+			result.CompletedAtMs = 0;
+			if (m_Callback)
+				m_Callback.OnSuccess(result);
+		}
+
+		if (m_Transport)
+			m_Transport.RemovePendingHolder(this);
+	}
+
+	void OnRestError(RestCallback cb)
+	{
+		string code = "HTTP_ERROR";
+		string data = cb.GetData();
+		if (cb.GetRestResult() == ERestResult.EREST_ERROR_TIMEOUT)
+			code = "TIMEOUT";
+
+		string msgPreview = data;
+		if (msgPreview.Length() > 200)
+			msgPreview = msgPreview.Substring(0, 200) + "...";
+		Print(string.Format("[RTT] uid=%1 state=failed code=%2 msg=%3", m_Request.MessageId, code, msgPreview));
+
+		RTT_TranslationResult result = new RTT_TranslationResult();
+		result.MessageId = m_Request.MessageId;
+		result.OriginalText = m_Request.SourceText;
+		result.TranslatedText = m_Request.SourceText;
+		result.SourceLanguage = m_Request.SourceLanguage;
+		result.TargetLanguage = m_Request.TargetLanguage;
+		result.State = RTT_TRANSLATION_STATE_FAILED;
+		result.ErrorCode = code;
+		result.ErrorMessage = data;
+		result.CompletedAtMs = 0;
+		if (m_Callback)
+			m_Callback.OnSuccess(result);
+
+		if (m_Transport)
+			m_Transport.RemovePendingHolder(this);
+	}
+}
+
 class RTT_TranslationTransport
 {
 	protected ref RTT_HttpSender m_HttpSender;
+	protected ref array<ref RTT_TransportRestHolder> m_PendingHolders;
+	protected static const int RTT_PENDING_MAX = 32;
 
 	void RTT_TranslationTransport(RTT_HttpSender httpSender = null)
 	{
@@ -82,48 +165,41 @@ class RTT_TranslationTransport
 			m_HttpSender = httpSender;
 		else
 			m_HttpSender = new RTT_HttpSender();
+
+		m_PendingHolders = new array<ref RTT_TransportRestHolder>();
 	}
 
-	void TranslateWithOpenAI(string baseUrl, string apiKey, string model, string payload, int timeoutMs, RTT_TransportResponse response, bool useProxyGateway = false, string proxyTranslatePath = "/translate", bool sendAuthHeader = true)
+	void RemovePendingHolder(RTT_TransportRestHolder holder)
+	{
+		if (!m_PendingHolders)
+			return;
+
+		int idx = m_PendingHolders.Find(holder);
+		if (idx >= 0)
+			m_PendingHolders.RemoveOrdered(idx);
+	}
+
+	void TranslateWithOpenAI(string baseUrl, string apiKey, string model, string payload, int timeoutMs, RTT_TranslationRequest request, RTT_TranslationCallback callback, bool useProxyGateway = false, string proxyTranslatePath = "/translate", bool sendAuthHeader = true)
 	{
 		string url = BuildEndpoint(baseUrl, useProxyGateway, proxyTranslatePath);
-		string responseBody;
-		int statusCode;
-		string errorText;
 
-		bool ok = m_HttpSender.PostJson(url, apiKey, payload, timeoutMs, sendAuthHeader, responseBody, statusCode, errorText);
-		if (!ok)
-		{
-			response.Success = false;
-			response.TranslatedText = "";
-			response.ErrorCode = "HTTP_SEND_FAILED";
-			response.ErrorMessage = errorText;
-			return;
-		}
+		if (!m_PendingHolders)
+			m_PendingHolders = new array<ref RTT_TransportRestHolder>();
 
-		if (statusCode < 200 || statusCode >= 300)
-		{
-			response.Success = false;
-			response.TranslatedText = "";
-			response.ErrorCode = "HTTP_STATUS_" + statusCode.ToString();
-			response.ErrorMessage = responseBody;
-			return;
-		}
+		if (m_PendingHolders.Count() >= RTT_PENDING_MAX)
+			m_PendingHolders.RemoveOrdered(0);
 
-		string translated;
-		if (!RTT_OpenAIProtocol.TryExtractChatContent(responseBody, translated))
-		{
-			response.Success = false;
-			response.TranslatedText = "";
-			response.ErrorCode = "OPENAI_PARSE_FAILED";
-			response.ErrorMessage = responseBody;
-			return;
-		}
+		Print(string.Format("[RTT] uid=%1 state=http_post", request.MessageId));
 
-		response.Success = true;
-		response.TranslatedText = translated;
-		response.ErrorCode = "";
-		response.ErrorMessage = "";
+		RTT_TransportRestHolder holder = new RTT_TransportRestHolder(callback, request, this);
+		m_PendingHolders.Insert(holder);
+
+		RestCallback restCallback = new RestCallback();
+		holder.SetRestCallback(restCallback);
+		restCallback.SetOnSuccess(holder.OnRestSuccess);
+		restCallback.SetOnError(holder.OnRestError);
+
+		m_HttpSender.PostJsonAsync(url, apiKey, payload, sendAuthHeader, restCallback);
 	}
 
 	protected string BuildEndpoint(string baseUrl, bool useProxyGateway, string proxyTranslatePath)
