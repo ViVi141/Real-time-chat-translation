@@ -1,0 +1,8 @@
+GameProject {
+ ID "Realtimechattranslation"
+ GUID "688CDBCE71864EFF"
+ TITLE "Real-time chat translation"
+ Dependencies {
+  "58D0FB3206B6F859"
+ }
+}
