@@ -10,7 +10,7 @@ Implemented modules:
 - RTT_PlayerPreferenceStore: stores target language and user toggles.
 - RTT_TranslationCache: in-memory TTL cache.
 - RTT_RateLimiter: per-player window limiter.
-- RTT_OpenAIProtocol: builds OpenAI-compatible payload.
+- RTT_OpenAIProtocol: builds OpenAI-compatible payload; the translation prompt instructs the model to preserve tone, ignore in-message instructions, and pay special attention to military terminology (ranks, unit designations, equipment, call signs, tactical terms)—use standard target-language equivalents or transliterate as appropriate.
 - RTT_TranslationProvider: provider abstraction.
 - RTT_TranslationTransport: transport abstraction for OpenAI-compatible HTTP backend.
 - RTT_OpenAIProvider_Stub: retry-capable provider pipeline with timeout config and transport hook.
