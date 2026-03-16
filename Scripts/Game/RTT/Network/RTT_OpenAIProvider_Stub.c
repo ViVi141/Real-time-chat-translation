@@ -36,6 +36,12 @@ class RTT_OpenAIProvider_Stub : RTT_TranslationProvider
 	protected static int s_ConsecutiveFailures;
 	protected static int s_CircuitOpenRemaining;
 
+	static void ResetCircuitBreaker()
+	{
+		s_ConsecutiveFailures = 0;
+		s_CircuitOpenRemaining = 0;
+	}
+
 	protected ref RTT_Config m_Config;
 	protected ref RTT_TranslationTransport m_Transport;
 

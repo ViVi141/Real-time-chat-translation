@@ -53,6 +53,7 @@ End-to-end is wired. Optional: add async translation queue (non-blocking POST) i
 
 ## Runtime config switches (RTCT.JSON)
 
+- RequestTimeoutMs: HTTP 请求超时（毫秒）。默认 15000；若 LLM 较慢或网络延迟大，可在 RTCT.JSON 中增大（如 30000）。
 - UseProxyGateway: false = direct OpenAI-compatible endpoint, true = local proxy endpoint.
 - ProxyTranslatePath: when UseProxyGateway is true, request path appended to OpenAIBaseUrl (default /translate).
 - SendAuthorizationHeader: controls whether Authorization: Bearer header is sent by game HTTP layer.
@@ -64,6 +65,10 @@ End-to-end is wired. Optional: add async translation queue (non-blocking POST) i
 - RTTAdminUids: comma-separated backend UIDs for RTT admin (optional). If either list is set, RTT checks it first, then falls back to SCR_PlayerListedAdminManagerComponent. Admin result is cached per player (invalidated on disconnect and config reload).
 - Admin detection also includes #Login-granted admins via PlayerManager.HasPlayerRole(playerId, EPlayerRole.ADMINISTRATOR) or EPlayerRole.SESSION_ADMINISTRATOR.
 - When the message sender is an admin, that admin receives a single line with original + Chinese + English + Russian translations (only visible to that sending admin).
+
+## Backend 日志说明
+
+- **Traceroute: Unknown URL**：当 `OpenAIBaseUrl` 使用自定义地址（如 `127.0.0.1`、`172.26.160.1`（WSL2 网桥）等）时，引擎会打这条警告，表示该 URL 不在引擎内置的“已知域名”列表中。**可忽略**，不影响实际请求。若 LLM 与本机同机，可优先用 `http://127.0.0.1:端口/v1` 以减少此类日志。
 
 ## Server fanout behavior
 

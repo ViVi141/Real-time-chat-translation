@@ -3,6 +3,7 @@ modded class SCR_ChatComponent
 	protected static ref RTT_Module s_RTT_Module;
 	protected static ref RTT_ChatIntegration s_RTT_Integration;
 	protected static int s_RTT_MessageCounter;
+	protected static bool s_ClientLanguageReported;
 
 	override void OnNewMessage(string msg, int channelId, int senderId)
 	{
@@ -21,6 +22,14 @@ modded class SCR_ChatComponent
 		if (msg == "")
 			return;
 
+		if (!Replication.IsServer() && msg.Length() >= 4 && msg.Substring(0, 4) == "/rtt")
+		{
+			SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
+			if (gameMode)
+				gameMode.RTT_RequestRuntimeCommand(GetLocalPlayerId().ToString(), msg);
+			return;
+		}
+
 		if (TryHandleRuntimeCommand(msg, senderId))
 			return;
 
@@ -34,6 +43,18 @@ modded class SCR_ChatComponent
 		string messageId = "rtt_" + senderIdStr + "_" + s_RTT_MessageCounter.ToString();
 		int nowMs = s_RTT_MessageCounter;
 		string senderName = ResolveSenderName(senderId);
+
+		int localId = GetLocalPlayerId();
+		if (!Replication.IsServer())
+		{
+			if (senderId == localId)
+			{
+				SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
+				if (gameMode)
+					gameMode.RTT_RequestTranslationFromClient(messageId, senderIdStr, senderName, msg, channelId, targetPlayerId);
+			}
+			return;
+		}
 
 		integration.OnChatMessageReceived(messageId, senderIdStr, senderName, msg, channelId, nowMs, targetPlayerId);
 	}
@@ -97,6 +118,35 @@ modded class SCR_ChatComponent
 		return name;
 	}
 
+	protected string GetClientLanguageCode()
+	{
+		string lang;
+		WidgetManager.GetLanguage(lang);
+		if (lang.IsEmpty())
+			return "en";
+		return lang;
+	}
+
+	protected void ReportClientLanguageToServerOnce()
+	{
+		if (Replication.IsServer())
+			return;
+		if (s_ClientLanguageReported)
+			return;
+
+		int localPlayerId = GetLocalPlayerId();
+		if (localPlayerId < 0)
+			return;
+
+		SCR_BaseGameMode gameMode = SCR_BaseGameMode.Cast(GetGame().GetGameMode());
+		if (!gameMode)
+			return;
+
+		string lang = GetClientLanguageCode();
+		gameMode.RTT_ReportClientLanguage(localPlayerId.ToString(), lang);
+		s_ClientLanguageReported = true;
+	}
+
 	protected RTT_ChatIntegration GetIntegration()
 	{
 		if (!s_RTT_Module)
@@ -109,7 +159,9 @@ modded class SCR_ChatComponent
 		if (localPlayerId >= 0)
 		{
 			string localPlayer = localPlayerId.ToString();
-			s_RTT_Module.UpsertPlayerLanguage(localPlayer, s_RTT_Module.GetDefaultTargetLanguage(), true, false);
+			string lang = GetClientLanguageCode();
+			s_RTT_Module.UpsertPlayerLanguage(localPlayer, lang, true, false);
+			ReportClientLanguageToServerOnce();
 		}
 
 		return s_RTT_Integration;

@@ -429,6 +429,7 @@ class RTT_Module
 		m_Config.LoadFromProfile();
 		m_LastConfigHash = m_Config.GetProfileHash();
 		ClearAdminCache();
+		RTT_OpenAIProvider_Stub.ResetCircuitBreaker();
 
 		Print("[RTT] Config hot reloaded. Model: " + oldModel + " -> " + m_Config.OpenAIModel + ", BaseUrl: " + oldBaseUrl + " -> " + m_Config.OpenAIBaseUrl);
 	}

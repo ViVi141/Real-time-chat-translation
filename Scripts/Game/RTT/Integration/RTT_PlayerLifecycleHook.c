@@ -5,6 +5,65 @@ modded class SCR_BaseGameMode
 	protected static int s_RttRpcDropped;
 	protected static ref array<string> s_RttDropReasonKeys;
 	protected static ref array<int> s_RttDropReasonCounts;
+	protected static int s_RTT_ServerMessageCounter;
+
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	void RTT_ReportClientLanguage(string playerId, string languageCode)
+	{
+		if (!Replication.IsServer())
+			return;
+
+		if (playerId == "" || languageCode == "")
+			return;
+
+		RTT_Module module = RTT_Module.GetInstance();
+		if (!module)
+			return;
+
+		module.UpsertPlayerLanguage(playerId, languageCode, true, false);
+		Print(string.Format("[RTT] Client language reported: playerId=%1 lang=%2", playerId, languageCode));
+	}
+
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	void RTT_RequestTranslationFromClient(string messageId, string senderId, string senderName, string text, int channelId, string targetPlayerId)
+	{
+		if (!Replication.IsServer())
+			return;
+
+		RTT_Module module = RTT_Module.GetInstance();
+		if (!module)
+			return;
+
+		s_RTT_ServerMessageCounter = s_RTT_ServerMessageCounter + 1;
+		int nowMs = s_RTT_ServerMessageCounter;
+
+		RTT_ChatIntegration integration = new RTT_ChatIntegration(module);
+		integration.OnChatMessageReceived(messageId, senderId, senderName, text, channelId, nowMs, targetPlayerId);
+	}
+
+	[RplRpc(RplChannel.Reliable, RplRcver.Server)]
+	void RTT_RequestRuntimeCommand(string issuerPlayerId, string rawMessage)
+	{
+		if (!Replication.IsServer())
+			return;
+
+		RTT_Module module = RTT_Module.GetInstance();
+		if (!module)
+			return;
+
+		if (!module.IsPlayerAdmin(issuerPlayerId))
+		{
+			RTT_SendTranslatedChatRpc(issuerPlayerId, "0", "RTT", "rtt_cmd_denied", "[RTT] Permission denied. Admin required.");
+			return;
+		}
+
+		string response;
+		if (!module.HandleRuntimeCommand(issuerPlayerId, rawMessage, response))
+			return;
+
+		s_RTT_ServerMessageCounter = s_RTT_ServerMessageCounter + 1;
+		RTT_SendTranslatedChatRpc(issuerPlayerId, "0", "RTT", "rtt_cmd_srv_" + s_RTT_ServerMessageCounter.ToString(), response);
+	}
 
 	void RTT_SendTranslatedChatRpc(string recipientPlayerId, string senderId, string senderName, string messageId, string line)
 	{

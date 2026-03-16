@@ -2,7 +2,7 @@ class RTT_Config
 {
 	static const string PROFILE_CONFIG_PATH = "$profile:RTCT.JSON";
 
-	int RequestTimeoutMs = 600;
+	int RequestTimeoutMs = 15000;
 	int MaxRetryCount = 1;
 	int CacheCapacity = 512;
 	int CacheTtlMs = 300000;

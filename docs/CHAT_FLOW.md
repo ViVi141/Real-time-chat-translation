@@ -64,22 +64,11 @@
 
 | 项目 | 说明 |
 |------|------|
-| **谁触发 RTT** | 只有“拥有 SCR_ChatComponent 且被引擎投递了该条消息”的那一端会触发 OnNewMessage，即**收到这条消息的客户端**。 |
-| **Dedicated Server** | 没有 PlayerController/SCR_ChatComponent，**不会**收到 OnNewMessage，因此 **RTT 的翻译逻辑在纯 dedicated 上不会跑**；翻译和 RPC 发送只会在“能收到聊天的那一端”执行（ listen server 的主机客户端）。 |
-| **Listen Server** | 主机作为收件人之一会触发 OnNewMessage，且此时 IsServer() 为 true，所以 RTT 在主机上执行 HandleIncomingChat + PresentToClient，通过 RPC 把译文发给其他客户端；主机本机译文通过 TryInjectLocalTranslatedMessage 注入。 |
-| **channelId 与 RTT 常量** | 0=global, 1=team, 2=direct（与 RTT_MESSAGE_CHANNEL_* 一致）；私聊在 OnNewPrivateMessage 里统一用 RTT_MESSAGE_CHANNEL_DIRECT，targetPlayerId = receiverId.ToString()。 |
-| **显示顺序** | 原版先 `super.OnNewMessage`，所以**原文**会先被 SCR_ChatPanelManager 加入 m_aMessages 并显示；RTT 的译文是之后通过 RPC 或 TryInjectLocalTranslatedMessage 再插入一条，所以界面是：先一条原文，再一条（或多条）译文。 |
-
----
-
-## 4. 若要支持 Dedicated Server
-
-若希望**仅在服务端**做一次翻译再分发给所有客户端，需要不依赖“服务端上的 OnNewMessage”：
-
-- 在**服务端**找“收到聊天事件”的其它入口（例如 GameMode、Session 或引擎暴露的“服务端聊天事件”），在那边拿到 msg、channelId、senderId、receiverId（私聊时），再调用当前 RTT 的 HandleIncomingChat + PresentToClient（或等价的“按收件人列表 RPC”）；或
-- 保留在客户端挂钩，但**只在服务端执行 RTT**：例如由**发送方客户端**在发送后通过 RPC 把 (msg, channelId, senderId, …) 上报给服务端，服务端做翻译并 RPC 给各收件人（需要防止作弊/滥发，并和引擎的聊天复制协调）。
-
-当前实现未做上述两种之一，因此**仅在 Listen Server 下能完整工作**；Dedicated 上 RTT 不会收到聊天，也不会发起翻译或 RPC。
+| **Listen Server** | 主机有 SCR_ChatComponent，收到消息时 IsServer() 为 true，在服务端执行 HandleIncomingChat，再通过 RTT_SendTranslatedChatRpc 发译文；主机本机用 TryInjectLocalTranslatedMessage 注入。 |
+| **Dedicated Server** | 已支持：发送方客户端通过 **RTT_RequestTranslationFromClient** RPC 把 (messageId, senderId, senderName, text, channelId, targetPlayerId) 上报服务端；服务端执行 HandleIncomingChat 并 RPC 译文给各收件人。接收方客户端不再本地跑 RTT，只等服务端 RPC。 |
+| **/rtt 命令** | Listen Server 上在服务端 OnNewMessage 里处理；Dedicated 上客户端通过 **RTT_RequestRuntimeCommand** RPC 发给服务端执行，结果用 RTT_SendTranslatedChatRpc 回传。 |
+| **channelId 与 RTT 常量** | 由 RTT_ChannelResolver 按游戏 GetChannelName 解析；私聊用 RTT_MESSAGE_CHANNEL_DIRECT，targetPlayerId = receiverId。 |
+| **显示顺序** | 原版先 `super.OnNewMessage` 显示原文；RTT 译文通过 RPC 或本地注入再插入一条。 |
 
 ---
 
