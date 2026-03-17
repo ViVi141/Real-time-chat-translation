@@ -8,7 +8,7 @@ Arma Reforger server addon: translates in-game chat in real time per player’s 
 
 | 项目 / Project | 作者 / Author | 许可证 / License |
 |----------------|---------------|------------------|
-| [GitHub](https://github.com/ViVi141/Real-time-Chat-Translation) | ViVi141（74738420@qq.com） | [Apache-2.0](LICENSE) |
+| [GitHub](https://github.com/ViVi141/Real-time-Chat-Translation) | ViVi141（747384120@qq.com） | [Apache-2.0](LICENSE) |
 
 ---
 
